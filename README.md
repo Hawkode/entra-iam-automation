@@ -26,9 +26,9 @@ Companion to [IAM Lab in Microsoft Entra ID](https://hawkode.github.io/projects/
 - **Design requirement for the mover and leaver:** access is granted through dynamic groups keyed on the `department` attribute (dynamic groups need P1). Without that design the scripts still run, but changing the department moves no access.
 
 ## Use it in your own tenant
-1. Get the latest tagged release, not `main`. Replace `v1.8.0` with the newest tag on the Releases page. Keep the folder out of OneDrive and other synced folders (see [Output and logs](#output-and-logs)).
+1. Get the latest tagged release, not `main`. Replace `v1.9.0` with the newest tag on the Releases page. Keep the folder out of OneDrive and other synced folders (see [Output and logs](#output-and-logs)).
    ```powershell
-   git clone --branch v1.8.0 --depth 1 https://github.com/Hawkode/entra-iam-automation.git C:\Tools\entra-iam-automation
+   git clone --branch v1.9.0 --depth 1 https://github.com/Hawkode/entra-iam-automation.git C:\Tools\entra-iam-automation
    ```
    No Git? Download **Source code (zip)** from the release page, extract it, then run `Get-ChildItem -Recurse -File | Unblock-File` in the folder. Windows marks files from a downloaded zip as coming from the internet, and the `RemoteSigned` execution policy blocks them.
 2. Set up the machine: Graph modules (one version, only the ones the scripts use), unblocked files, the event log source when elevated, and with `-ConsolePath` a Start menu shortcut for the IAM console. It shows the plan and asks once:
@@ -166,6 +166,7 @@ The same applies to the mover: if a department OU is outside the scope, moving a
 | `Get-UnusedLicences.ps1` | Licences on disabled accounts and on enabled accounts with no sign-in for `-InactiveDays` (default `StaleDays`), direct or group-assigned, with a summary per licence: unused and free | `User.Read.All`, `AuditLog.Read.All`, `LicenseAssignment.Read.All` | Free for disabled accounts, P1 for inactive |
 | `Get-AppCredentialExpiry.ps1` | Secrets and certificates on app registrations and enterprise apps (SAML signing certificates included) that expired or expire within `-Days` (default 60), with the owners to ask, and old ones already replaced by a newer credential | `Application.Read.All` | Free |
 | `Get-GroupOwnerCoverage.ps1` | Cloud groups with no owner, only disabled owners, or fewer than `-MinOwners` (default 2), with member counts for flagged groups and role-assignable groups first. Access reviews depend on owners | `GroupMember.Read.All`, `User.Read.All` | Free |
+| `Get-AdHygiene.ps1` | Hybrid, AD only: accounts with password never expires (oldest password first, service accounts with an SPN marked as Kerberoastable) and computers with no logon for `StaleDays` or never. Runs on a domain-joined machine with RSAT | None (reads AD) | None |
 
 ## Access reviews
 A quarterly recertification without Entra ID P2: each group owner gets a CSV of who is in their groups, marks each row Keep or Revoke, and sends it back. The second script checks the returned files and applies the decisions.
@@ -247,6 +248,7 @@ $cert.Thumbprint
 | Reports/Get-UnusedLicences.ps1 | Done, tested in lab: as Global Administrator (disabled, inactive, break-glass, group and direct assignment, summary per licence) and as User Administrator (no sign-in data: warning, disabled accounts only). Found the silent 403 in `Get-StaleAccounts` too (fixed) |
 | Reports/Get-AppCredentialExpiry.ps1 | Done, tested in lab: expiring secret marked as replaced by a newer one, SAML signing certificate counted once, Entra Connect's own certificate found |
 | Reports/Get-GroupOwnerCoverage.ps1 | Done, tested in lab: no owner, only disabled owners, single owner, synced group labelled not flagged, `-MinOwners 1 -All` |
+| Reports/Get-AdHygiene.ps1 | Tested in lab: service account with an SPN, built-in Administrator, `MSOL_`, password never expires, domain controller label (a DC first showed as a stale computer to delete), warning under 30 days. Never logged on: unit tests, lab check next |
 | Governance/Get-AccessReviewExtract.ps1 | Done, tested in lab (`-GroupName`, owner, fallback reviewer, department, disabled and self-review flags). `-AllAssignedGroups` and `-IncludeSignIn` untested |
 | Governance/Invoke-AccessReviewDecisions.ps1 | Done, tested in lab (validation refusal, `-StatusOnly`, `-WhatIf`, removal, evidence, a returned file in Excel's CSV format: no quotes, TRUE/FALSE, ANSI without BOM, CRLF). A file saved by Excel itself untested (no Excel licence in the lab) |
 | Cloud/New-CloudJoiner.ps1 | Done, tested in lab (single user, CSV, manager) |

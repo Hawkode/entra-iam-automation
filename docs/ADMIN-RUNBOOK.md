@@ -25,7 +25,7 @@ Do these in order, on the machine the operators will use: a Windows admin workst
 - `PowerShell 7 (opened from Start, elevated) > run` - use the newest tag from Releases
 
 ```powershell
-git clone --branch v1.8.0 --depth 1 https://github.com/Hawkode/entra-iam-automation.git C:\Tools\entra-iam-automation
+git clone --branch v1.9.0 --depth 1 https://github.com/Hawkode/entra-iam-automation.git C:\Tools\entra-iam-automation
 cd C:\Tools\entra-iam-automation
 ```
 
@@ -136,6 +136,7 @@ The console upgrades the same way, in `C:\Tools\entra-iam-console`, keeping `con
 | Monthly | Who ran what, and with which ticket | `Get-WinEvent` query in step 9, or your SIEM |
 | Monthly | Operator list is still right | `Enterprise applications > IAM Automation > Users and groups`, and the `IAM Operators` members |
 | Monthly | Delete CSVs you no longer need (they hold UPNs) | `output\` |
+| Monthly, hybrid | Stale computers and accounts whose password never expires | `Get-AdHygiene.ps1` on a domain-joined machine |
 | Quarterly | Access review campaign | README, [Access reviews](../README.md#access-reviews) |
 | Quarterly | New release or Graph module version | Releases page. Upgrade as above |
 | Before it expires | Code-signing certificate | Re-sign with the new one (step 7) |

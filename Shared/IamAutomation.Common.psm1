@@ -1401,6 +1401,89 @@ function Get-IamGroupOwnerFinding {
     }
 }
 
+function Get-IamAdHygieneFinding {
+    <#
+    .SYNOPSIS
+        One report row for an AD user or computer: password never expires (users), or no
+        logon for -StaleDays or never (computers).
+    .DESCRIPTION
+        Pass an object as returned by Get-ADUser or Get-ADComputer (hashtable or object).
+        Users need PasswordNeverExpires, PasswordLastSet, LastLogonDate, ServicePrincipalName
+        and SID. Computers need LastLogonDate, whenCreated and PrimaryGroupID. LastLogonDate comes from
+        lastLogonTimestamp, which replicates with up to 14 days' lag.
+        Accounts that are meant to look like this get their own finding and action instead of
+        a generic one: the built-in Administrator, service accounts with an SPN (Kerberoastable),
+        Entra Connect's MSOL_ account, domain controllers and the Seamless SSO computer account
+        (AZUREADSSOACC).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]$Object,
+        [Parameter(Mandatory)][ValidateSet('User', 'Computer')][string]$Kind,
+        [Parameter(Mandatory)][datetime]$Now,
+        [ValidateRange(1, 3650)][int]$StaleDays = 90
+    )
+    $ageOf = { param($Date, $Ref) if ($Date) { [int][math]::Floor(($Ref - [datetime]$Date).TotalDays) } else { $null } }
+    $sinceLogon = & $ageOf $Object.LastLogonDate $Now
+    $finding = ''
+    $action = ''
+    $pwdAge = $null
+
+    if ($Kind -eq 'User') {
+        $pwdAge = & $ageOf $Object.PasswordLastSet $Now
+        $spn = @($Object.ServicePrincipalName | Where-Object { $_ }).Count
+        if ($Object.PasswordNeverExpires) {
+            if ("$($Object.SID)" -match '-500$') {
+                $finding = 'Built-in Administrator'
+                $action = 'Keep a long random password in a vault. Never use it day to day'
+            }
+            elseif ("$($Object.SamAccountName)" -like 'MSOL_*') {
+                $finding = 'Entra Connect account'
+                $action = 'Leave it: Entra Connect set a long random password. Do not edit it in AD'
+            }
+            elseif ($spn) {
+                $finding = 'Service account (SPN)'
+                $action = 'Kerberoastable. Move it to a gMSA, or set a random password of 25+ characters and change it yearly'
+            }
+            else {
+                $finding = 'Password never expires'
+                $action = 'Clear the flag so the domain password policy applies. A service account: move it to a gMSA'
+            }
+        }
+    }
+    else {
+        $created = & $ageOf $Object.whenCreated $Now
+        $stale = if ($null -ne $sinceLogon) { $sinceLogon -gt $StaleDays } else { $null -ne $created -and $created -gt $StaleDays }
+        if ($stale -and $Object.PrimaryGroupID -in 516, 521) {
+            $finding = 'Domain controller'
+            $action = 'Check replication (repadmin /replsummary). If it is gone, do a metadata cleanup: never just delete the object'
+        }
+        elseif ($stale -and "$($Object.Name)" -eq 'AZUREADSSOACC') {
+            $finding = 'Seamless SSO account'
+            $action = 'Do not delete. Roll its Kerberos key instead (Update-AzureADSSOForest)'
+        }
+        elseif ($stale) {
+            $finding = if ($null -ne $sinceLogon) { 'Stale' } else { 'Never logged on' }
+            $action = 'Check it is gone, disable it, delete it after 30 days. Its BitLocker keys and LAPS password in AD go with it'
+        }
+    }
+
+    [pscustomobject]@{
+        Kind              = $Kind
+        Name              = $Object.Name
+        SamAccountName    = $Object.SamAccountName
+        Enabled           = [bool]$Object.Enabled
+        Finding           = $finding
+        LastLogon         = $Object.LastLogonDate
+        DaysSinceLogon    = $sinceLogon
+        PasswordLastSet   = $Object.PasswordLastSet
+        PasswordAgeDays   = $pwdAge
+        OperatingSystem   = $Object.OperatingSystem
+        Action            = $action
+        DistinguishedName = $Object.DistinguishedName
+    }
+}
+
 Export-ModuleMember -Function Write-IamLog, Test-IamEventSource, Import-IamConfig, Get-IamOutputPath, Get-IamUpnPrefix, Get-IamRandomPassword,
     ConvertTo-IamSecureString, Import-IamAdModule, Invoke-IamDeltaSync, Wait-IamCloudUser, Connect-IamGraph,
     Get-IamGraphAppScope, Assert-IamSyncState, Revoke-IamUserSession, Remove-IamUserLicense, Get-IamUserAuthMethod, Remove-IamUserAuthMethod,
@@ -1410,4 +1493,5 @@ Export-ModuleMember -Function Write-IamLog, Test-IamEventSource, Import-IamConfi
     Write-IamManagerWarning, Get-IamOutputFolder, Export-IamCsv, Invoke-IamGraphGetAll, Assert-IamGraphHost,
     Assert-IamVerifiedDomain, ConvertTo-IamImmutableId, Get-IamSyncedCloudUser, ConvertTo-IamAdAnchorMap,
     ConvertTo-IamConfigText, Test-IamOuInSyncScope, ConvertFrom-IamMsolDescription, Get-IamUpnFormatGuess,
-    Get-IamBreakGlassCandidate, Get-IamLicenceFinding, Get-IamCredentialFinding, Get-IamGroupOwnerFinding
+    Get-IamBreakGlassCandidate, Get-IamLicenceFinding, Get-IamCredentialFinding, Get-IamGroupOwnerFinding,
+    Get-IamAdHygieneFinding
