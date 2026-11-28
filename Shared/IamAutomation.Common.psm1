@@ -407,6 +407,9 @@ function Remove-IamUserAuthMethod {
                 else { $failed += "$($m.Type) ($($_.Exception.Message))" }
             }
         }
+        if ($pass -eq 1 -and $retry.Count) {
+            Write-IamLog -Message "Retrying after the other methods for ${UserId}: $(($retry | ForEach-Object { $_.Type }) -join ', ') (Graph refuses the default method while others remain)"
+        }
         $pending = $retry
     }
     Write-IamLog -Message "Authentication methods removed for ${UserId}: $($removed.Count) ($($removed -join ', '))"
