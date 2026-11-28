@@ -658,6 +658,18 @@ Describe 'Remove-IamUserAuthMethod' {
         Should -Invoke Invoke-MgGraphRequest -ModuleName IamAutomation.Common -Times 0 -Exactly -ParameterFilter {
             $Uri -like '*passwordMethods*'
         }
+        Should -Invoke Write-IamLog -ModuleName IamAutomation.Common -Times 1 -Exactly -ParameterFilter { $Message -like 'Retrying after the other methods*phone*' }
+    }
+
+    It 'removes the default method on the retry, once it is the last one' {
+        $script:phoneTries = 0
+        Mock Invoke-MgGraphRequest -ModuleName IamAutomation.Common -ParameterFilter { $Method -eq 'DELETE' -and $Uri -like '*/phoneMethods/ph1' } -MockWith {
+            $script:phoneTries++
+            if ($script:phoneTries -eq 1) { throw 'Cannot delete the default method' }
+        }
+        $r = Remove-IamUserAuthMethod -UserId 'u1' -Confirm:$false
+        ($r.Removed -join ',') | Should -Be 'microsoftAuthenticator,phone'
+        ($r.Failed -join '|') | Should -Not -BeLike '*phone*'
     }
 
     It 'deletes nothing with -WhatIf' {

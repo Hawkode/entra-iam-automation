@@ -4,8 +4,15 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Added
+- `-RemoveAuthMethods`: a log line when a method is retried after the others (Graph refuses to delete the default method while others remain), so the log shows whether the retry ran.
+
+### Tested in the lab
+- `Get-AccessReviewExtract -AllAssignedGroups -IncludeSignIn`.
+- Cloud leaver with a group-assigned licence.
+
 ### Fixed
-- Reports, joiners, movers and leavers wrote their CSV as UTF-8 without a byte order mark in PowerShell 7, so Excel showed accented names wrongly. They now use `Export-IamCsv`, like the access review scripts and `Get-AdHygiene`.
+- Reports, joiners, movers and leavers wrote their CSV as UTF-8 without a byte order mark in PowerShell 7, so Excel showed accented names wrongly. They now use `Export-IamCsv`, like the access review scripts and `Get-AdHygiene`. Tested: the report CSV now starts with the UTF-8 byte order mark.
 - The hybrid joiner logged a CSV path under `-WhatIf` although no file was written. It now writes and logs the CSV only when a user was processed, like the cloud joiner.
 
 ### Changed
