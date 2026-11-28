@@ -23,6 +23,7 @@
 
 .PARAMETER StaleDays
     Days without logon before a computer counts as stale. Default: StaleDays in config.
+    Under 30 warns: lastLogonTimestamp lags up to 14 days.
 
 .PARAMETER SearchBase
     Distinguished name of an OU to limit the search to. Default: the whole domain.
@@ -37,7 +38,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateRange(30, 3650)][int]$StaleDays,
+    [ValidateRange(1, 3650)][int]$StaleDays,
     [string]$SearchBase,
     [switch]$IncludeDisabled
 )
@@ -49,6 +50,9 @@ if ($PSBoundParameters.ContainsKey('StaleDays')) { $cfg = Import-IamConfig }
 else {
     $cfg = Import-IamConfig -Require 'StaleDays'
     $StaleDays = $cfg.StaleDays
+}
+if ($StaleDays -lt 30) {
+    Write-IamLog -Level WARN -Message "StaleDays $StaleDays is under 30: lastLogonTimestamp lags up to 14 days, so recently used computers can show as stale."
 }
 Import-IamAdModule
 
