@@ -63,7 +63,7 @@ $report = @($report | Sort-Object -Property @{ Expression = { -not $_.RoleAssign
     @{ Expression = { if ($order.ContainsKey($_.Finding)) { $order[$_.Finding] } else { 2 } } }, DisplayName)
 
 $csv = Get-IamOutputPath -Prefix 'GroupOwnerCoverage'
-$report | Export-Csv -Path $csv
+Export-IamCsv -InputObject @($report) -Path $csv
 
 $flagged = @($rows | Where-Object { & $isFlagged $_ })
 $none = @($flagged | Where-Object Finding -EQ 'No owner').Count

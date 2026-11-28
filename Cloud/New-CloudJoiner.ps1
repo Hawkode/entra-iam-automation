@@ -195,7 +195,7 @@ $results = foreach ($p in $plan) {
 $results = @($results)
 if ($results.Count -gt 0) {
     $csv = Get-IamOutputPath -Prefix 'Joiners'
-    $results | Select-Object -Property * -ExcludeProperty TempPassword | Export-Csv -Path $csv
+    Export-IamCsv -InputObject @($results | Select-Object -Property * -ExcludeProperty TempPassword) -Path $csv
     Write-IamLog -Message "Joiners created: $($results.Count). CSV (no passwords): $csv"
 
     if ($PassThru) { $results }

@@ -275,7 +275,7 @@ $row = [pscustomobject]@{
     OldDepartment  = $user.Department
     ManualFollowUp = ($manual -join '; ')
 }
-$row | Export-Csv -Path $csv
+Export-IamCsv -InputObject @($row) -Path $csv
 
 if ($manual.Count) {
     Write-IamLog -Level WARN -Message "Leaver done with $($manual.Count) manual item(s) for ${UserPrincipalName}. CSV: $csv"

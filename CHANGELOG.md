@@ -4,6 +4,13 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Fixed
+- Reports, joiners, movers and leavers wrote their CSV as UTF-8 without a byte order mark in PowerShell 7, so Excel showed accented names wrongly. They now use `Export-IamCsv`, like the access review scripts and `Get-AdHygiene`.
+- The hybrid joiner logged a CSV path under `-WhatIf` although no file was written. It now writes and logs the CSV only when a user was processed, like the cloud joiner.
+
+### Changed
+- SECURITY.md: describes the optional own app registration (public client, no secret). README: CSV encoding, `Get-AdHygiene` in the folder and licence notes, current test coverage. Cheat sheet: `Set-IamSignature` and the new report switches.
+
 ## [1.9.0] - 2026-11-28
 
 ### Added

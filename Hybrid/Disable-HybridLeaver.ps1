@@ -346,7 +346,7 @@ $row = [pscustomobject]@{
     Mailbox              = $mailboxOutcome
     ManualFollowUp       = ($manual -join '; ')
 }
-$row | Export-Csv -Path $csv
+Export-IamCsv -InputObject @($row) -Path $csv
 
 if ($manual.Count) {
     Write-IamLog -Level WARN -Message "Leaver done with $($manual.Count) manual item(s) for ${UserPrincipalName}. CSV: $csv"

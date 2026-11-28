@@ -78,7 +78,7 @@ $flaggedNames = 'Disabled', 'Never signed in', 'Inactive'
 $report = @($report | Sort-Object -Property @{ Expression = { $_.Finding -in $flaggedNames }; Descending = $true }, Finding, DisplayName)
 
 $csv = Get-IamOutputPath -Prefix 'UnusedLicences'
-$report | Export-Csv -Path $csv
+Export-IamCsv -InputObject @($report) -Path $csv
 
 # Per licence: how many look unused, and how many are free to assign.
 $flagged = @($report | Where-Object { $_.Finding -in $flaggedNames })

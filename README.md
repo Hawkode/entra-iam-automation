@@ -11,7 +11,7 @@ Companion to [IAM Lab in Microsoft Entra ID](https://hawkode.github.io/projects/
 |---|---|
 | `Cloud/` | Joiner, mover, leaver for cloud-only users |
 | `Hybrid/` | Joiner, mover, leaver for users synced from AD DS (AD first, then Entra Connect sync, then Graph) |
-| `Reports/` | Read-only security reports, same in cloud-only and hybrid tenants |
+| `Reports/` | Read-only security reports, same in cloud-only and hybrid tenants. `Get-AdHygiene` reads AD only |
 | `Governance/` | Access review campaigns: extract per reviewer, then apply the decisions with evidence |
 | `Setup/` | `New-IamConfig.ps1`: builds `config.local.psd1` from what the tenant and AD already know. `New-IamAppRegistration.ps1`: your own app registration for sign-in (recommended for teams). `Register-IamEventSource.ps1`: the event log source for the audit record. `Install-IamAutomation.ps1`: sets up a machine. `Set-IamSignature.ps1`: signs the scripts for `AllSigned` |
 | `Shared/` | Common module used by every script |
@@ -22,7 +22,7 @@ Companion to [IAM Lab in Microsoft Entra ID](https://hawkode.github.io/projects/
 - Microsoft Graph PowerShell SDK: only the submodules the scripts use, all at one version. `Setup\Install-IamAutomation.ps1` installs them (step 2 below).
 - For the leavers' `-ConvertMailbox` only: ExchangeOnlineManagement (`Install-IamAutomation.ps1 -IncludeExchange`).
 - An admin account with the Entra role each script needs (User Administrator for the lifecycle scripts).
-- Licences: lifecycle scripts, `Get-RiskyAppPermissions`, `Get-AppCredentialExpiry`, `Get-ManagerCoverage`, `Get-GroupOwnerCoverage` and the access review scripts work on Entra ID Free (`-IncludeSignIn` needs P1). `Get-StaleAccounts` and `Get-MfaRegistration` need P1. `Get-UnusedLicences` runs on Free but flags only disabled accounts without P1, or when run by a role that cannot read sign-in data. PIM data in `Get-StandingAdmins` needs P2.
+- Licences: lifecycle scripts, `Get-RiskyAppPermissions`, `Get-AppCredentialExpiry`, `Get-ManagerCoverage`, `Get-GroupOwnerCoverage` and the access review scripts work on Entra ID Free (`-IncludeSignIn` needs P1). `Get-StaleAccounts` and `Get-MfaRegistration` need P1. `Get-UnusedLicences` runs on Free but flags only disabled accounts without P1, or when run by a role that cannot read sign-in data. PIM data in `Get-StandingAdmins` needs P2. `Get-AdHygiene` reads AD and needs no Entra licence.
 - **Design requirement for the mover and leaver:** access is granted through dynamic groups keyed on the `department` attribute (dynamic groups need P1). Without that design the scripts still run, but changing the department moves no access.
 
 ## Use it in your own tenant
@@ -197,7 +197,7 @@ A quarterly recertification without Entra ID P2: each group owner gets a CSV of 
 - Excel: save returned files as CSV with the same name. Do not open `_master.csv` in Excel and save it.
 
 ## Output and logs
-Every script writes a timestamped CSV to `output/` and appends to `output/iam-automation.log`. Both contain UPNs: `output/` is gitignored, keep the folder out of OneDrive and other synced folders, and delete old files once they have served their purpose.
+Every script writes a timestamped CSV to `output/` (UTF-8 with a byte order mark, so Excel keeps accented names) and appends to `output/iam-automation.log`. Both contain UPNs: `output/` is gitignored, keep the folder out of OneDrive and other synced folders, and delete old files once they have served their purpose.
 
 **Audit record: the Windows event log.** The log file is a working copy that anyone with access to the folder can edit. On Windows, every log line also goes to the Application event log (source `IamAutomation`; ID 1000 information, 2000 warning, 3000 error), with the Windows account and computer. A user cannot edit or delete single events, and clearing the log is itself logged (event 104 in the System log). Register the source once per machine, as admin:
 ```powershell
@@ -261,7 +261,7 @@ $cert.Thumbprint
 Hybrid lab evidence: [Hybrid IAM: Testing JML Automation Through Entra Connect](https://hawkode.github.io/projects/hybrid-hardening-lab/) and [hybrid-hardening-lab](https://github.com/Hawkode/hybrid-hardening-lab/blob/main/docs/06-hybrid-jml.md).
 
 ## Tests
-[`tests/IamAutomation.Common.Tests.ps1`](tests/IamAutomation.Common.Tests.ps1) covers the shared module with Pester 5: UPN building and accent stripping, password generation, config validation, output files, the leaver mailbox plan, the cloud and hybrid sync-state guard, the source-anchor lookup, the verified-domain check, the PowerShell 7 check, the config file writer, the sync scope check, the UPN pattern guess, the break-glass suggestion, and the retry when Graph refuses to delete the default MFA method. Graph and Exchange calls are mocked, so the tests need no tenant. CI runs them on Windows PowerShell 5.1 and PowerShell 7, after PSScriptAnalyzer: the shared module still loads on 5.1, only Graph sign-in needs 7.
+[`tests/IamAutomation.Common.Tests.ps1`](tests/IamAutomation.Common.Tests.ps1) covers the shared module with Pester 5: UPN building and accent stripping, password generation, config validation, output files, the leaver mailbox plan, the cloud and hybrid sync-state guard, the source-anchor lookup, the verified-domain check, the PowerShell 7 check, the config file writer, the sync scope check, the UPN pattern guess, the break-glass suggestion, the retry when Graph refuses to delete the default MFA method, the leavers' device and OneDrive items, and the findings behind the licence, app credential, group owner and AD hygiene reports. Graph and Exchange calls are mocked, so the tests need no tenant. CI runs them on Windows PowerShell 5.1 and PowerShell 7, after PSScriptAnalyzer: the shared module still loads on 5.1, only Graph sign-in needs 7.
 
 Run them locally (installs Pester 5.9.1 for the current user):
 ```powershell

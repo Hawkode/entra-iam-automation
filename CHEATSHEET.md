@@ -17,6 +17,7 @@ cd C:\Tools\entra-iam-automation
 .\Setup\New-IamConfig.ps1           # writes config.local.psd1 after you confirm
 .\Setup\New-IamAppRegistration.ps1 -OperatorGroup 'IAM Operators' -WhatIf   # own app for a team of operators
 .\Setup\Register-IamEventSource.ps1        # as admin, once per machine: audit copy in the event log
+.\Setup\Set-IamSignature.ps1 -Path C:\Tools\entra-iam-automation -Thumbprint <cert thumbprint>   # only where AllSigned applies
 ```
 
 ## Cloud-only users
@@ -71,6 +72,9 @@ Add to the lines above when needed.
 | `-MinimumRisk Low` | `Get-RiskyAppPermissions` | Shows lower-risk apps too |
 | `-AllAssignedGroups` | `Get-AccessReviewExtract`, instead of `-GroupName` | Every assigned security and Microsoft 365 group |
 | `-IncludeSignIn` | `Get-AccessReviewExtract` | Last sign-in and inactive flag (P1) |
+| `-All` | `Get-GroupOwnerCoverage` | Lists groups that are fine too |
+| `-SearchBase 'OU=Workstations,DC=contoso,DC=local'` | `Get-AdHygiene` | One OU instead of the whole domain |
+| `-IncludeDisabled` | `Get-AdHygiene` | Disabled accounts and computers too |
 
 Tenant, domain, licence, departments, OUs and the sync server live in `config.local.psd1`. Never edit a script for one run.
 
