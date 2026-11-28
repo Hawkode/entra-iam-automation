@@ -26,9 +26,9 @@ Companion to [IAM Lab in Microsoft Entra ID](https://hawkode.github.io/projects/
 - **Design requirement for the mover and leaver:** access is granted through dynamic groups keyed on the `department` attribute (dynamic groups need P1). Without that design the scripts still run, but changing the department moves no access.
 
 ## Use it in your own tenant
-1. Get the latest tagged release, not `main`. Replace `v1.8.0` with the newest tag on the Releases page. Keep the folder out of OneDrive and other synced folders (see [Output and logs](#output-and-logs)).
+1. Get the latest tagged release, not `main`. Replace `v1.9.0` with the newest tag on the Releases page. Keep the folder out of OneDrive and other synced folders (see [Output and logs](#output-and-logs)).
    ```powershell
-   git clone --branch v1.8.0 --depth 1 https://github.com/Hawkode/entra-iam-automation.git C:\Tools\entra-iam-automation
+   git clone --branch v1.9.0 --depth 1 https://github.com/Hawkode/entra-iam-automation.git C:\Tools\entra-iam-automation
    ```
    No Git? Download **Source code (zip)** from the release page, extract it, then run `Get-ChildItem -Recurse -File | Unblock-File` in the folder. Windows marks files from a downloaded zip as coming from the internet, and the `RemoteSigned` execution policy blocks them.
 2. Set up the machine: Graph modules (one version, only the ones the scripts use), unblocked files, the event log source when elevated, and with `-ConsolePath` a Start menu shortcut for the IAM console. It shows the plan and asks once:
@@ -248,7 +248,7 @@ $cert.Thumbprint
 | Reports/Get-UnusedLicences.ps1 | Done, tested in lab: as Global Administrator (disabled, inactive, break-glass, group and direct assignment, summary per licence) and as User Administrator (no sign-in data: warning, disabled accounts only). Found the silent 403 in `Get-StaleAccounts` too (fixed) |
 | Reports/Get-AppCredentialExpiry.ps1 | Done, tested in lab: expiring secret marked as replaced by a newer one, SAML signing certificate counted once, Entra Connect's own certificate found |
 | Reports/Get-GroupOwnerCoverage.ps1 | Done, tested in lab: no owner, only disabled owners, single owner, synced group labelled not flagged, `-MinOwners 1 -All` |
-| Reports/Get-AdHygiene.ps1 | Tested in lab: service account with an SPN, built-in Administrator, `MSOL_`, password never expires, stale computer (a DC, found the need for its own label). Never logged on: next |
+| Reports/Get-AdHygiene.ps1 | Tested in lab: service account with an SPN, built-in Administrator, `MSOL_`, password never expires, domain controller label (a DC first showed as a stale computer to delete), warning under 30 days. Never logged on: unit tests, lab check next |
 | Governance/Get-AccessReviewExtract.ps1 | Done, tested in lab (`-GroupName`, owner, fallback reviewer, department, disabled and self-review flags). `-AllAssignedGroups` and `-IncludeSignIn` untested |
 | Governance/Invoke-AccessReviewDecisions.ps1 | Done, tested in lab (validation refusal, `-StatusOnly`, `-WhatIf`, removal, evidence, a returned file in Excel's CSV format: no quotes, TRUE/FALSE, ANSI without BOM, CRLF). A file saved by Excel itself untested (no Excel licence in the lab) |
 | Cloud/New-CloudJoiner.ps1 | Done, tested in lab (single user, CSV, manager) |

@@ -25,7 +25,7 @@ Do these in order, on the machine the operators will use: a Windows admin workst
 - `PowerShell 7 (opened from Start, elevated) > run` - use the newest tag from Releases
 
 ```powershell
-git clone --branch v1.8.0 --depth 1 https://github.com/Hawkode/entra-iam-automation.git C:\Tools\entra-iam-automation
+git clone --branch v1.9.0 --depth 1 https://github.com/Hawkode/entra-iam-automation.git C:\Tools\entra-iam-automation
 cd C:\Tools\entra-iam-automation
 ```
 

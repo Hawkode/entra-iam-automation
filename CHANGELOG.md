@@ -4,6 +4,8 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-11-28
+
 ### Added
 - `Reports/Get-AdHygiene.ps1` (hybrid): AD accounts with password never expires, oldest password first, and computers with no logon for `-StaleDays` (default `StaleDays`) or never. Service accounts with an SPN are marked as Kerberoastable. The built-in Administrator, Entra Connect's `MSOL_` account, domain controllers and the Seamless SSO account (`AZUREADSSOACC`) get their own finding instead of a generic action. Managed service accounts are left out of the computer list. `-SearchBase` limits it to an OU, `-IncludeDisabled` adds disabled objects. Read-only, no Graph sign-in.
 - `Reports/Get-GroupOwnerCoverage.ps1`: cloud groups with no owner (apps do not count), only disabled owners, or fewer than `-MinOwners` (default 2). Role-assignable groups first, member counts for flagged groups so empty ones stand out. Groups synced from AD and distribution lists are labelled, not flagged. Read-only, Entra ID Free. A group created a few minutes earlier can show a blank member count with a warning: Graph's count index lags new groups. Run it again later.

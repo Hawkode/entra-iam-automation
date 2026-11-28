@@ -87,8 +87,9 @@ Export-IamCsv -InputObject $report -Path $csv
 $spn = @($userRows | Where-Object Finding -EQ 'Service account (SPN)').Count
 $stale = @($pcRows | Where-Object Finding -EQ 'Stale').Count
 $never = @($pcRows | Where-Object Finding -EQ 'Never logged on').Count
+$dc = @($pcRows | Where-Object Finding -EQ 'Domain controller').Count
 $scope = if ($SearchBase) { $SearchBase } else { 'whole domain' }
 Write-IamLog -Message ("AD hygiene ($scope): $($userRows.Count) account(s) with password never expires, $spn of them service accounts with an SPN. " +
-    "Computers: $stale stale (no logon for $StaleDays days), $never never logged on. CSV: $csv")
+    "Computers: $stale stale (no logon for $StaleDays days), $never never logged on, $dc domain controller(s) with no recent logon. CSV: $csv")
 
 $report | Format-Table Kind, Name, Enabled, Finding, DaysSinceLogon, PasswordAgeDays, OperatingSystem -AutoSize
