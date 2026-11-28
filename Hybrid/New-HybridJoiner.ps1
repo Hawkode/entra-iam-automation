@@ -260,9 +260,11 @@ $results = foreach ($t in $targets) {
 }
 
 $results = @($results)
-$csv = Get-IamOutputPath -Prefix 'HybridJoiners'
-$results | Select-Object -Property * -ExcludeProperty TempPassword | Export-Csv -Path $csv
-Write-IamLog -Message "Hybrid joiners processed: $($results.Count). CSV (no passwords): $csv"
+if ($results.Count -gt 0) {
+    $csv = Get-IamOutputPath -Prefix 'HybridJoiners'
+    Export-IamCsv -InputObject @($results | Select-Object -Property * -ExcludeProperty TempPassword) -Path $csv
+    Write-IamLog -Message "Hybrid joiners processed: $($results.Count). CSV (no passwords): $csv"
+}
 
 if ($PassThru) { $results }
 elseif ($PSCmdlet.ParameterSetName -eq 'Resume') {

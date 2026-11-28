@@ -80,7 +80,7 @@ $order = @{ 'Expired' = 0; 'Expiring' = 1; 'Expired, replaced' = 2; 'Expiring, r
 $report = @($report | Sort-Object -Property @{ Expression = { $order[$_.Status] } }, DaysLeft, DisplayName)
 
 $csv = Get-IamOutputPath -Prefix 'AppCredentialExpiry'
-$report | Export-Csv -Path $csv
+Export-IamCsv -InputObject @($report) -Path $csv
 
 $expired = @($rows | Where-Object Status -EQ 'Expired').Count
 $expiring = @($rows | Where-Object Status -EQ 'Expiring').Count

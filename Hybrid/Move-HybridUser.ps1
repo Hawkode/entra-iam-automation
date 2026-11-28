@@ -165,8 +165,9 @@ if ($review.Count -gt 0) {
     $summary = ($review | ForEach-Object { "$($_.Type): $($_.Name)" }) -join '; '
     Write-IamLog -Level WARN -Message "$($review.Count) item(s) do not follow the move for ${UserPrincipalName}. Review with the new manager: $summary"
     $csv = Get-IamOutputPath -Prefix 'HybridMoverReview'
-    $review | Select-Object @{ n = 'Upn'; e = { $UserPrincipalName } }, @{ n = 'From'; e = { $oldDept } },
-    @{ n = 'To'; e = { $newDept } }, Type, Name, Id | Export-Csv -Path $csv -WhatIf:$false
+    $reviewRows = @($review | Select-Object @{ n = 'Upn'; e = { $UserPrincipalName } }, @{ n = 'From'; e = { $oldDept } },
+        @{ n = 'To'; e = { $newDept } }, Type, Name, Id)
+    Export-IamCsv -InputObject $reviewRows -Path $csv
     Write-IamLog -Message "Review list: $csv"
     if (-not $PassThru) { $review | Format-Table Type, Name -AutoSize }
 }
