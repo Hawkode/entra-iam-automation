@@ -1189,8 +1189,8 @@ Describe 'Get-IamAdHygieneFinding' {
                 LastLogonDate = $script:now.AddDays(-2); ServicePrincipalName = $Spn; SID = "S-1-5-21-1-2-3-$Rid"; DistinguishedName = "CN=$Sam,DC=contoso,DC=local" }
         }
         function Get-TestAdComputer {
-            param([string]$Name = 'PC01', $LastLogon = $script:now.AddDays(-5), $Created = $script:now.AddDays(-500))
-            @{ Name = $Name; SamAccountName = "$Name$"; Enabled = $true; LastLogonDate = $LastLogon; whenCreated = $Created; OperatingSystem = 'Windows 11 Pro' }
+            param([string]$Name = 'PC01', $LastLogon = $script:now.AddDays(-5), $Created = $script:now.AddDays(-500), [int]$PrimaryGroup = 515)
+            @{ Name = $Name; SamAccountName = "$Name$"; Enabled = $true; LastLogonDate = $LastLogon; whenCreated = $Created; OperatingSystem = 'Windows 11 Pro'; PrimaryGroupID = $PrimaryGroup }
         }
     }
 
@@ -1234,6 +1234,12 @@ Describe 'Get-IamAdHygieneFinding' {
     It 'flags a computer that never logged on only once it is older than StaleDays' {
         (Get-IamAdHygieneFinding -Object (Get-TestAdComputer -LastLogon $null) -Kind Computer -Now $script:now).Finding | Should -Be 'Never logged on'
         (Get-IamAdHygieneFinding -Object (Get-TestAdComputer -LastLogon $null -Created $script:now.AddDays(-10)) -Kind Computer -Now $script:now).Finding | Should -Be ''
+    }
+
+    It 'labels a stale domain controller instead of suggesting a delete' {
+        $r = Get-IamAdHygieneFinding -Object (Get-TestAdComputer -Name 'DC01' -LastLogon $script:now.AddDays(-120) -PrimaryGroup 516) -Kind Computer -Now $script:now
+        $r.Finding | Should -Be 'Domain controller'
+        $r.Action | Should -BeLike '*metadata cleanup*'
     }
 
     It 'labels a stale Seamless SSO account instead of suggesting a delete' {

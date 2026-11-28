@@ -248,7 +248,7 @@ $cert.Thumbprint
 | Reports/Get-UnusedLicences.ps1 | Done, tested in lab: as Global Administrator (disabled, inactive, break-glass, group and direct assignment, summary per licence) and as User Administrator (no sign-in data: warning, disabled accounts only). Found the silent 403 in `Get-StaleAccounts` too (fixed) |
 | Reports/Get-AppCredentialExpiry.ps1 | Done, tested in lab: expiring secret marked as replaced by a newer one, SAML signing certificate counted once, Entra Connect's own certificate found |
 | Reports/Get-GroupOwnerCoverage.ps1 | Done, tested in lab: no owner, only disabled owners, single owner, synced group labelled not flagged, `-MinOwners 1 -All` |
-| Reports/Get-AdHygiene.ps1 | Built, unit tests only, lab test next |
+| Reports/Get-AdHygiene.ps1 | Tested in lab: service account with an SPN, built-in Administrator, `MSOL_`, password never expires, stale computer (a DC, found the need for its own label). Never logged on: next |
 | Governance/Get-AccessReviewExtract.ps1 | Done, tested in lab (`-GroupName`, owner, fallback reviewer, department, disabled and self-review flags). `-AllAssignedGroups` and `-IncludeSignIn` untested |
 | Governance/Invoke-AccessReviewDecisions.ps1 | Done, tested in lab (validation refusal, `-StatusOnly`, `-WhatIf`, removal, evidence, a returned file in Excel's CSV format: no quotes, TRUE/FALSE, ANSI without BOM, CRLF). A file saved by Excel itself untested (no Excel licence in the lab) |
 | Cloud/New-CloudJoiner.ps1 | Done, tested in lab (single user, CSV, manager) |

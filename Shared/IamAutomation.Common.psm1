@@ -1409,11 +1409,12 @@ function Get-IamAdHygieneFinding {
     .DESCRIPTION
         Pass an object as returned by Get-ADUser or Get-ADComputer (hashtable or object).
         Users need PasswordNeverExpires, PasswordLastSet, LastLogonDate, ServicePrincipalName
-        and SID. Computers need LastLogonDate and whenCreated. LastLogonDate comes from
+        and SID. Computers need LastLogonDate, whenCreated and PrimaryGroupID. LastLogonDate comes from
         lastLogonTimestamp, which replicates with up to 14 days' lag.
         Accounts that are meant to look like this get their own finding and action instead of
         a generic one: the built-in Administrator, service accounts with an SPN (Kerberoastable),
-        Entra Connect's MSOL_ account and the Seamless SSO computer account (AZUREADSSOACC).
+        Entra Connect's MSOL_ account, domain controllers and the Seamless SSO computer account
+        (AZUREADSSOACC).
     #>
     [CmdletBinding()]
     param(
@@ -1453,7 +1454,11 @@ function Get-IamAdHygieneFinding {
     else {
         $created = & $ageOf $Object.whenCreated $Now
         $stale = if ($null -ne $sinceLogon) { $sinceLogon -gt $StaleDays } else { $null -ne $created -and $created -gt $StaleDays }
-        if ($stale -and "$($Object.Name)" -eq 'AZUREADSSOACC') {
+        if ($stale -and $Object.PrimaryGroupID -in 516, 521) {
+            $finding = 'Domain controller'
+            $action = 'Check replication (repadmin /replsummary). If it is gone, do a metadata cleanup: never just delete the object'
+        }
+        elseif ($stale -and "$($Object.Name)" -eq 'AZUREADSSOACC') {
             $finding = 'Seamless SSO account'
             $action = 'Do not delete. Roll its Kerberos key instead (Update-AzureADSSOForest)'
         }

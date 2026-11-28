@@ -12,8 +12,9 @@
       Computers  No logon for -StaleDays, or never logged on and older than -StaleDays.
                  Old objects for PCs that are gone still hold BitLocker keys, LAPS
                  passwords and group memberships.
-    The built-in Administrator, Entra Connect's MSOL_ account and the Seamless SSO account
-    (AZUREADSSOACC) get their own finding and action, because they are meant to look like this.
+    The built-in Administrator, Entra Connect's MSOL_ account, domain controllers and the Seamless
+    SSO account (AZUREADSSOACC) get their own finding and action, so nobody deletes or "fixes"
+    them by mistake.
 
     Last logon comes from lastLogonTimestamp, which replicates with up to 14 days' lag. Keep
     -StaleDays at 30 or more.
@@ -63,7 +64,7 @@ $now = Get-Date
 $users = @(Get-ADUser @adArgs -Filter 'PasswordNeverExpires -eq $true' -Properties PasswordNeverExpires, PasswordLastSet, LastLogonDate, ServicePrincipalName)
 # Get-ADComputer also returns managed service accounts (they derive from computer). Their logon
 # time says nothing about a missing PC, so keep plain computers only.
-$computers = @(Get-ADComputer @adArgs -Filter * -Properties LastLogonDate, whenCreated, OperatingSystem |
+$computers = @(Get-ADComputer @adArgs -Filter * -Properties LastLogonDate, whenCreated, OperatingSystem, PrimaryGroupID |
         Where-Object { $_.ObjectClass -eq 'computer' })
 if (-not $IncludeDisabled) {
     $users = @($users | Where-Object Enabled)
