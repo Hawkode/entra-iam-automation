@@ -1179,3 +1179,66 @@ Describe 'Get-IamGroupOwnerFinding' {
         (Get-IamGroupOwnerFinding -Group (Get-TestGroup -Role $true)).RoleAssignable | Should -BeTrue
     }
 }
+
+Describe 'Get-IamAdHygieneFinding' {
+    BeforeAll {
+        $script:now = [datetime]'2026-11-28T12:00:00'
+        function Get-TestAdUser {
+            param([string]$Sam = 'jdoe', [bool]$NeverExpires = $true, $PwdSet = $script:now.AddDays(-400), [string[]]$Spn = @(), [string]$Rid = '1105')
+            @{ Name = $Sam; SamAccountName = $Sam; Enabled = $true; PasswordNeverExpires = $NeverExpires; PasswordLastSet = $PwdSet
+                LastLogonDate = $script:now.AddDays(-2); ServicePrincipalName = $Spn; SID = "S-1-5-21-1-2-3-$Rid"; DistinguishedName = "CN=$Sam,DC=contoso,DC=local" }
+        }
+        function Get-TestAdComputer {
+            param([string]$Name = 'PC01', $LastLogon = $script:now.AddDays(-5), $Created = $script:now.AddDays(-500))
+            @{ Name = $Name; SamAccountName = "$Name$"; Enabled = $true; LastLogonDate = $LastLogon; whenCreated = $Created; OperatingSystem = 'Windows 11 Pro' }
+        }
+    }
+
+    It 'flags a user whose password never expires, with the password age' {
+        $r = Get-IamAdHygieneFinding -Object (Get-TestAdUser) -Kind User -Now $script:now
+        $r.Finding | Should -Be 'Password never expires'
+        $r.PasswordAgeDays | Should -Be 400
+        $r.DaysSinceLogon | Should -Be 2
+    }
+
+    It 'passes a user without the flag' {
+        (Get-IamAdHygieneFinding -Object (Get-TestAdUser -NeverExpires $false) -Kind User -Now $script:now).Finding | Should -Be ''
+    }
+
+    It 'marks a service account with an SPN as Kerberoastable' {
+        $r = Get-IamAdHygieneFinding -Object (Get-TestAdUser -Sam 'svc-sql' -Spn 'MSSQLSvc/sql01.contoso.local:1433') -Kind User -Now $script:now
+        $r.Finding | Should -Be 'Service account (SPN)'
+        $r.Action | Should -BeLike 'Kerberoastable*'
+    }
+
+    It 'labels the built-in Administrator and the Entra Connect account' {
+        (Get-IamAdHygieneFinding -Object (Get-TestAdUser -Sam 'Administrator' -Rid '500') -Kind User -Now $script:now).Finding | Should -Be 'Built-in Administrator'
+        (Get-IamAdHygieneFinding -Object (Get-TestAdUser -Sam 'MSOL_0123456789ab') -Kind User -Now $script:now).Finding | Should -Be 'Entra Connect account'
+    }
+
+    It 'shows no password age when the password was never set' {
+        (Get-IamAdHygieneFinding -Object (Get-TestAdUser -PwdSet $null) -Kind User -Now $script:now).PasswordAgeDays | Should -BeNullOrEmpty
+    }
+
+    It 'flags a computer with no logon for longer than StaleDays' {
+        $r = Get-IamAdHygieneFinding -Object (Get-TestAdComputer -LastLogon $script:now.AddDays(-120)) -Kind Computer -Now $script:now
+        $r.Finding | Should -Be 'Stale'
+        $r.DaysSinceLogon | Should -Be 120
+        (Get-IamAdHygieneFinding -Object (Get-TestAdComputer -LastLogon $script:now.AddDays(-120)) -Kind Computer -Now $script:now -StaleDays 150).Finding | Should -Be ''
+    }
+
+    It 'passes a computer that logged on recently' {
+        (Get-IamAdHygieneFinding -Object (Get-TestAdComputer) -Kind Computer -Now $script:now).Finding | Should -Be ''
+    }
+
+    It 'flags a computer that never logged on only once it is older than StaleDays' {
+        (Get-IamAdHygieneFinding -Object (Get-TestAdComputer -LastLogon $null) -Kind Computer -Now $script:now).Finding | Should -Be 'Never logged on'
+        (Get-IamAdHygieneFinding -Object (Get-TestAdComputer -LastLogon $null -Created $script:now.AddDays(-10)) -Kind Computer -Now $script:now).Finding | Should -Be ''
+    }
+
+    It 'labels a stale Seamless SSO account instead of suggesting a delete' {
+        $r = Get-IamAdHygieneFinding -Object (Get-TestAdComputer -Name 'AZUREADSSOACC' -LastLogon $null) -Kind Computer -Now $script:now
+        $r.Finding | Should -Be 'Seamless SSO account'
+        $r.Action | Should -BeLike 'Do not delete*'
+    }
+}

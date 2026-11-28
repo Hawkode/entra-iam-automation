@@ -166,6 +166,7 @@ The same applies to the mover: if a department OU is outside the scope, moving a
 | `Get-UnusedLicences.ps1` | Licences on disabled accounts and on enabled accounts with no sign-in for `-InactiveDays` (default `StaleDays`), direct or group-assigned, with a summary per licence: unused and free | `User.Read.All`, `AuditLog.Read.All`, `LicenseAssignment.Read.All` | Free for disabled accounts, P1 for inactive |
 | `Get-AppCredentialExpiry.ps1` | Secrets and certificates on app registrations and enterprise apps (SAML signing certificates included) that expired or expire within `-Days` (default 60), with the owners to ask, and old ones already replaced by a newer credential | `Application.Read.All` | Free |
 | `Get-GroupOwnerCoverage.ps1` | Cloud groups with no owner, only disabled owners, or fewer than `-MinOwners` (default 2), with member counts for flagged groups and role-assignable groups first. Access reviews depend on owners | `GroupMember.Read.All`, `User.Read.All` | Free |
+| `Get-AdHygiene.ps1` | Hybrid, AD only: accounts with password never expires (oldest password first, service accounts with an SPN marked as Kerberoastable) and computers with no logon for `StaleDays` or never. Runs on a domain-joined machine with RSAT | None (reads AD) | None |
 
 ## Access reviews
 A quarterly recertification without Entra ID P2: each group owner gets a CSV of who is in their groups, marks each row Keep or Revoke, and sends it back. The second script checks the returned files and applies the decisions.
@@ -247,6 +248,7 @@ $cert.Thumbprint
 | Reports/Get-UnusedLicences.ps1 | Done, tested in lab: as Global Administrator (disabled, inactive, break-glass, group and direct assignment, summary per licence) and as User Administrator (no sign-in data: warning, disabled accounts only). Found the silent 403 in `Get-StaleAccounts` too (fixed) |
 | Reports/Get-AppCredentialExpiry.ps1 | Done, tested in lab: expiring secret marked as replaced by a newer one, SAML signing certificate counted once, Entra Connect's own certificate found |
 | Reports/Get-GroupOwnerCoverage.ps1 | Done, tested in lab: no owner, only disabled owners, single owner, synced group labelled not flagged, `-MinOwners 1 -All` |
+| Reports/Get-AdHygiene.ps1 | Built, unit tests only, lab test next |
 | Governance/Get-AccessReviewExtract.ps1 | Done, tested in lab (`-GroupName`, owner, fallback reviewer, department, disabled and self-review flags). `-AllAssignedGroups` and `-IncludeSignIn` untested |
 | Governance/Invoke-AccessReviewDecisions.ps1 | Done, tested in lab (validation refusal, `-StatusOnly`, `-WhatIf`, removal, evidence, a returned file in Excel's CSV format: no quotes, TRUE/FALSE, ANSI without BOM, CRLF). A file saved by Excel itself untested (no Excel licence in the lab) |
 | Cloud/New-CloudJoiner.ps1 | Done, tested in lab (single user, CSV, manager) |
