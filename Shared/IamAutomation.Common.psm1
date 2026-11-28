@@ -1422,14 +1422,14 @@ function Get-IamAdHygieneFinding {
         [Parameter(Mandatory)][datetime]$Now,
         [ValidateRange(1, 3650)][int]$StaleDays = 90
     )
-    $ageOf = { param($Date) if ($Date) { [int][math]::Floor(($Now - [datetime]$Date).TotalDays) } else { $null } }
-    $sinceLogon = & $ageOf $Object.LastLogonDate
+    $ageOf = { param($Date, $Ref) if ($Date) { [int][math]::Floor(($Ref - [datetime]$Date).TotalDays) } else { $null } }
+    $sinceLogon = & $ageOf $Object.LastLogonDate $Now
     $finding = ''
     $action = ''
     $pwdAge = $null
 
     if ($Kind -eq 'User') {
-        $pwdAge = & $ageOf $Object.PasswordLastSet
+        $pwdAge = & $ageOf $Object.PasswordLastSet $Now
         $spn = @($Object.ServicePrincipalName | Where-Object { $_ }).Count
         if ($Object.PasswordNeverExpires) {
             if ("$($Object.SID)" -match '-500$') {
@@ -1451,7 +1451,7 @@ function Get-IamAdHygieneFinding {
         }
     }
     else {
-        $created = & $ageOf $Object.whenCreated
+        $created = & $ageOf $Object.whenCreated $Now
         $stale = if ($null -ne $sinceLogon) { $sinceLogon -gt $StaleDays } else { $null -ne $created -and $created -gt $StaleDays }
         if ($stale -and "$($Object.Name)" -eq 'AZUREADSSOACC') {
             $finding = 'Seamless SSO account'
