@@ -1345,7 +1345,7 @@ Describe 'Assert-IamBatchSize' {
 
 Describe 'ConvertTo-IamBatchMoveRow' {
     BeforeAll {
-        function New-TestMoveRow {
+        function Get-TestMoveRow {
             param([string]$Upn = 'jdoe@contoso.com', [string]$Department = 'HR', [string]$JobTitle = '', [string]$Manager = '')
             [pscustomobject]@{ UserPrincipalName = $Upn; Department = $Department; JobTitle = $JobTitle; Manager = $Manager }
         }
@@ -1353,8 +1353,8 @@ Describe 'ConvertTo-IamBatchMoveRow' {
 
     It 'trims values and numbers the rows' {
         $rows = @(ConvertTo-IamBatchMoveRow -MaxRows 50 -Rows @(
-                (New-TestMoveRow -Upn ' jdoe@contoso.com ' -Department ' HR '),
-                (New-TestMoveRow -Upn 'asmith@contoso.com' -Department 'Finance' -JobTitle 'Clerk' -Manager 'boss@contoso.com')))
+                (Get-TestMoveRow -Upn ' jdoe@contoso.com ' -Department ' HR '),
+                (Get-TestMoveRow -Upn 'asmith@contoso.com' -Department 'Finance' -JobTitle 'Clerk' -Manager 'boss@contoso.com')))
         $rows.Count | Should -Be 2
         $rows[0].UserPrincipalName | Should -Be 'jdoe@contoso.com'
         $rows[0].Department | Should -Be 'HR'
@@ -1368,7 +1368,7 @@ Describe 'ConvertTo-IamBatchMoveRow' {
     }
 
     It 'stops over the batch limit' {
-        { ConvertTo-IamBatchMoveRow -MaxRows 1 -Rows @((New-TestMoveRow), (New-TestMoveRow -Upn 'b@contoso.com')) } | Should -Throw '*over the batch limit of 1*'
+        { ConvertTo-IamBatchMoveRow -MaxRows 1 -Rows @((Get-TestMoveRow), (Get-TestMoveRow -Upn 'b@contoso.com')) } | Should -Throw '*over the batch limit of 1*'
     }
 
     It 'stops with no rows' {
@@ -1380,16 +1380,16 @@ Describe 'ConvertTo-IamBatchMoveRow' {
     }
 
     It 'stops on an empty or malformed UPN' {
-        { ConvertTo-IamBatchMoveRow -MaxRows 50 -Rows @((New-TestMoveRow -Upn ' ')) } | Should -Throw 'Row 1: UserPrincipalName is empty*'
-        { ConvertTo-IamBatchMoveRow -MaxRows 50 -Rows @((New-TestMoveRow -Upn 'jdoe.contoso.com')) } | Should -Throw "*is not a UPN*"
+        { ConvertTo-IamBatchMoveRow -MaxRows 50 -Rows @((Get-TestMoveRow -Upn ' ')) } | Should -Throw 'Row 1: UserPrincipalName is empty*'
+        { ConvertTo-IamBatchMoveRow -MaxRows 50 -Rows @((Get-TestMoveRow -Upn 'jdoe.contoso.com')) } | Should -Throw "*is not a UPN*"
     }
 
     It 'stops on an empty department' {
-        { ConvertTo-IamBatchMoveRow -MaxRows 50 -Rows @((New-TestMoveRow), (New-TestMoveRow -Upn 'b@contoso.com' -Department '')) } | Should -Throw 'Row 2 (b@contoso.com): Department is empty*'
+        { ConvertTo-IamBatchMoveRow -MaxRows 50 -Rows @((Get-TestMoveRow), (Get-TestMoveRow -Upn 'b@contoso.com' -Department '')) } | Should -Throw 'Row 2 (b@contoso.com): Department is empty*'
     }
 
     It 'stops on a UPN listed twice, whatever the case' {
-        { ConvertTo-IamBatchMoveRow -MaxRows 50 -Rows @((New-TestMoveRow), (New-TestMoveRow -Upn 'JDOE@contoso.com' -Department 'IT')) } | Should -Throw '*Listed more than once: jdoe@contoso.com*'
+        { ConvertTo-IamBatchMoveRow -MaxRows 50 -Rows @((Get-TestMoveRow), (Get-TestMoveRow -Upn 'JDOE@contoso.com' -Department 'IT')) } | Should -Throw '*Listed more than once: jdoe@contoso.com*'
     }
 }
 
