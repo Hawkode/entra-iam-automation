@@ -14,6 +14,9 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 - `Connect-IamGraph` reuses the current session when it is the same tenant and app and already holds every scope asked for, instead of signing in and logging again. A batch then signs in once, not once per user.
 - Joiners with `-CsvPath` stop before signing in when the file holds more than `BatchMaxUsers` rows.
 
+### Tested in the lab
+- Batch move on the hybrid lab: a cloud-only and a synced user in one CSV, preview, move with the OU change and one delta sync, a file with an unknown user blocked with nothing changed, then the move back.
+
 ## [1.9.1] - 2026-11-29
 
 ### Added
