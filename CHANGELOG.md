@@ -15,6 +15,7 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 
 ### Fixed
 - Reports, joiners, movers and leavers wrote their CSV as UTF-8 without a byte order mark in PowerShell 7, so Excel showed accented names wrongly. They now use `Export-IamCsv`, like the access review scripts and `Get-AdHygiene`. Tested: the report CSV now starts with the UTF-8 byte order mark.
+- A report with no findings wrote a CSV holding only the byte order mark, which Excel shows as three stray characters. It now holds one row: Result, No findings. Found in the lab: `Get-AppCredentialExpiry` in a tenant with no app secrets.
 - The hybrid joiner logged a CSV path under `-WhatIf` although no file was written. It now writes and logs the CSV only when a user was processed, like the cloud joiner.
 
 ### Changed

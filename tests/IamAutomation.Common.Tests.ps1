@@ -382,6 +382,12 @@ Describe 'Output files' {
         ($bytes[0..2] -join ',') | Should -Be '239,187,191'
         (Import-Csv -LiteralPath $path -Encoding UTF8).Name | Should -Be $name
     }
+
+    It 'Export-IamCsv writes a No findings row when there is nothing to write' {
+        $path = Join-Path -Path $TestDrive -ChildPath 'empty.csv'
+        Export-IamCsv -InputObject @() -Path $path
+        (Import-Csv -LiteralPath $path -Encoding UTF8).Result | Should -Be 'No findings'
+    }
 }
 
 Describe 'Test-IamExchangePlan' {
