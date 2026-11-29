@@ -153,6 +153,10 @@ function Export-IamCsv {
     .SYNOPSIS
         Writes a CSV as UTF-8 with a byte order mark, so Excel shows accented names correctly
         in Windows PowerShell 5.1 and PowerShell 7 alike.
+    .DESCRIPTION
+        With nothing to write, the file gets one row, Result = No findings. A file holding only the
+        byte order mark opens in Excel as three stray characters, and an empty file looks like a
+        failed run.
     #>
     [CmdletBinding()]
     param(
@@ -165,6 +169,7 @@ function Export-IamCsv {
         $csvArgs.Encoding = 'UTF8'
         $csvArgs.NoTypeInformation = $true
     }
+    if (@($InputObject).Count -eq 0) { $InputObject = @([pscustomobject]@{ Result = 'No findings' }) }
     $InputObject | Export-Csv @csvArgs
 }
 
