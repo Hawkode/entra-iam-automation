@@ -10,6 +10,8 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 ### Tested in the lab
 - `Get-AccessReviewExtract -AllAssignedGroups -IncludeSignIn`.
 - Cloud leaver with a group-assigned licence.
+- Hybrid leaver device item: a registered laptop is listed for a person, with OS and last sign-in.
+- `Get-AdHygiene`: a computer that never logged on.
 
 ### Fixed
 - Reports, joiners, movers and leavers wrote their CSV as UTF-8 without a byte order mark in PowerShell 7, so Excel showed accented names wrongly. They now use `Export-IamCsv`, like the access review scripts and `Get-AdHygiene`. Tested: the report CSV now starts with the UTF-8 byte order mark.
