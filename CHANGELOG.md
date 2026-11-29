@@ -4,6 +4,8 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-11-29
+
 ### Added
 - `Batch/Invoke-BatchMove.ps1`: moves many users from one CSV (`UserPrincipalName`, `Department`, optional `JobTitle` and `Manager`). Cloud-only and synced users can share a file: each row goes to the right mover. Every row is previewed first, and one blocked row stops the batch before anything changes. Hybrid rows change AD first, then one delta sync runs for the whole batch. Writes a results CSV and one review CSV for the new managers. Needs `-Ticket`.
 - `BatchMaxUsers` (optional config key, default 50): most users one CSV may hold, for joiner CSVs and the batch move.
