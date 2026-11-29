@@ -4,6 +4,8 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-11-29
+
 ### Added
 - `-RemoveAuthMethods`: a log line when a method is retried after the others (Graph refuses to delete the default method while others remain), so the log shows whether the retry ran.
 
@@ -14,8 +16,8 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 - `Get-AdHygiene`: a computer that never logged on.
 
 ### Fixed
-- Reports, joiners, movers and leavers wrote their CSV as UTF-8 without a byte order mark in PowerShell 7, so Excel showed accented names wrongly. They now use `Export-IamCsv`, like the access review scripts and `Get-AdHygiene`. Tested: the report CSV now starts with the UTF-8 byte order mark.
-- A report with no findings wrote a CSV holding only the byte order mark, which Excel shows as three stray characters. It now holds one row: Result, No findings. Found in the lab: `Get-AppCredentialExpiry` in a tenant with no app secrets.
+- Reports, joiners, movers and leavers wrote their CSV as UTF-8 without a byte order mark in PowerShell 7, so Excel showed accented names wrongly. They now use `Export-IamCsv`, like the access review scripts and `Get-AdHygiene`. Tested: the report CSV starts with the UTF-8 byte order mark, and Excel shows accented names correctly when the console runs the report.
+- A report with no findings wrote a CSV holding only the byte order mark, which Excel shows as three stray characters. It now holds one row: Result, No findings. Found in the lab: `Get-AppCredentialExpiry` in a tenant with no app secrets. Tested: Excel shows the No findings row.
 - The hybrid joiner logged a CSV path under `-WhatIf` although no file was written. It now writes and logs the CSV only when a user was processed, like the cloud joiner.
 
 ### Changed
