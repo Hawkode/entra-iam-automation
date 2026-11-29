@@ -35,6 +35,12 @@ BeforeAll {
             param()
             throw 'Get-MgContext reached without a mock'
         }
+        # The ActiveDirectory cmdlet Resolve-IamUserSource calls. Not installed on the CI runner.
+        function Get-ADUser {
+            [CmdletBinding()]
+            param([string]$Filter)
+            throw "Get-ADUser reached without a mock: $Filter"
+        }
     } | Import-Module -Force
 
     $script:tenantId = '11111111-2222-3333-4444-555555555555'
@@ -1264,5 +1270,182 @@ Describe 'Get-IamAdHygieneFinding' {
         $r = Get-IamAdHygieneFinding -Object (Get-TestAdComputer -Name 'AZUREADSSOACC' -LastLogon $null) -Kind Computer -Now $script:now
         $r.Finding | Should -Be 'Seamless SSO account'
         $r.Action | Should -BeLike 'Do not delete*'
+    }
+}
+
+Describe 'Connect-IamGraph session reuse' {
+    BeforeAll {
+        $script:cli = '14d82eec-204b-4c2f-b7e8-296a70dab67e'
+        Mock Assert-IamGraphHost -ModuleName IamAutomation.Common
+        Mock Write-IamLog -ModuleName IamAutomation.Common
+        Mock Connect-MgGraph -ModuleName IamAutomation.Common
+    }
+
+    It 'reuses a session with the same tenant, app and every scope' {
+        Mock Get-MgContext -ModuleName IamAutomation.Common -MockWith {
+            [pscustomobject]@{ TenantId = $script:tenantId; ClientId = $script:cli; Account = 'jdoe@contoso.com'; Scopes = @('User.Read.All', 'User.ReadWrite.All') }
+        }
+        Connect-IamGraph -TenantId $script:tenantId -Scopes 'User.ReadWrite.All' -ClientId ''
+        Should -Invoke Connect-MgGraph -ModuleName IamAutomation.Common -Times 0 -Exactly
+        Should -Invoke Write-IamLog -ModuleName IamAutomation.Common -Times 0 -Exactly
+    }
+
+    It 'signs in again when a scope is missing' {
+        Mock Get-MgContext -ModuleName IamAutomation.Common -MockWith {
+            [pscustomobject]@{ TenantId = $script:tenantId; ClientId = $script:cli; Account = 'jdoe@contoso.com'; Scopes = @('User.Read.All') }
+        }
+        Connect-IamGraph -TenantId $script:tenantId -Scopes 'User.ReadWrite.All' -ClientId ''
+        Should -Invoke Connect-MgGraph -ModuleName IamAutomation.Common -Times 1 -Exactly
+    }
+
+    It 'signs in again for another tenant' {
+        Mock Get-MgContext -ModuleName IamAutomation.Common -MockWith {
+            [pscustomobject]@{ TenantId = '99999999-2222-3333-4444-555555555555'; ClientId = $script:cli; Account = 'jdoe@contoso.com'; Scopes = @('User.ReadWrite.All') }
+        }
+        Connect-IamGraph -TenantId $script:tenantId -Scopes 'User.ReadWrite.All' -ClientId ''
+        Should -Invoke Connect-MgGraph -ModuleName IamAutomation.Common -Times 1 -Exactly
+    }
+
+    It 'signs in again when the session uses another app' {
+        Mock Get-MgContext -ModuleName IamAutomation.Common -MockWith {
+            [pscustomobject]@{ TenantId = $script:tenantId; ClientId = $script:cli; Account = 'jdoe@contoso.com'; Scopes = @('User.ReadWrite.All') }
+        }
+        Connect-IamGraph -TenantId $script:tenantId -Scopes 'User.ReadWrite.All' -ClientId 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+        Should -Invoke Connect-MgGraph -ModuleName IamAutomation.Common -Times 1 -Exactly
+    }
+}
+
+Describe 'Get-IamBatchLimit' {
+    It 'defaults to 50' {
+        Get-IamBatchLimit -Config @{ TenantId = 'x' } | Should -Be 50
+    }
+
+    It 'reads BatchMaxUsers' {
+        Get-IamBatchLimit -Config @{ BatchMaxUsers = 20 } | Should -Be 20
+    }
+
+    It 'rejects <Value>' -ForEach @(@{ Value = 0 }, @{ Value = 501 }, @{ Value = 'many' }) {
+        { Get-IamBatchLimit -Config @{ BatchMaxUsers = $Value } } | Should -Throw '*whole number from 1 to 500*'
+    }
+}
+
+Describe 'Assert-IamBatchSize' {
+    It 'passes at the limit' {
+        { Assert-IamBatchSize -Count 50 -Limit 50 } | Should -Not -Throw
+    }
+
+    It 'stops over the limit' {
+        { Assert-IamBatchSize -Count 51 -Limit 50 -What 'joiners' } | Should -Throw '*51 joiners, over the batch limit of 50*'
+    }
+
+    It 'stops with no rows' {
+        { Assert-IamBatchSize -Count 0 -Limit 50 } | Should -Throw '*no rows*'
+    }
+}
+
+Describe 'ConvertTo-IamBatchMoveRow' {
+    BeforeAll {
+        function New-TestMoveRow {
+            param([string]$Upn = 'jdoe@contoso.com', [string]$Department = 'HR', [string]$JobTitle = '', [string]$Manager = '')
+            [pscustomobject]@{ UserPrincipalName = $Upn; Department = $Department; JobTitle = $JobTitle; Manager = $Manager }
+        }
+    }
+
+    It 'trims values and numbers the rows' {
+        $rows = @(ConvertTo-IamBatchMoveRow -MaxRows 50 -Rows @(
+                (New-TestMoveRow -Upn ' jdoe@contoso.com ' -Department ' HR '),
+                (New-TestMoveRow -Upn 'asmith@contoso.com' -Department 'Finance' -JobTitle 'Clerk' -Manager 'boss@contoso.com')))
+        $rows.Count | Should -Be 2
+        $rows[0].UserPrincipalName | Should -Be 'jdoe@contoso.com'
+        $rows[0].Department | Should -Be 'HR'
+        $rows[1].Row | Should -Be 2
+        $rows[1].Manager | Should -Be 'boss@contoso.com'
+    }
+
+    It 'accepts a CSV without the optional columns' {
+        $rows = @(ConvertTo-IamBatchMoveRow -MaxRows 50 -Rows @([pscustomobject]@{ UserPrincipalName = 'jdoe@contoso.com'; Department = 'HR' }))
+        $rows[0].JobTitle | Should -Be ''
+    }
+
+    It 'stops over the batch limit' {
+        { ConvertTo-IamBatchMoveRow -MaxRows 1 -Rows @((New-TestMoveRow), (New-TestMoveRow -Upn 'b@contoso.com')) } | Should -Throw '*over the batch limit of 1*'
+    }
+
+    It 'stops with no rows' {
+        { ConvertTo-IamBatchMoveRow -MaxRows 50 -Rows @() } | Should -Throw '*no users*'
+    }
+
+    It 'stops when a required column is missing' {
+        { ConvertTo-IamBatchMoveRow -MaxRows 50 -Rows @([pscustomobject]@{ Upn = 'jdoe@contoso.com'; Department = 'HR' }) } | Should -Throw '*no UserPrincipalName column*'
+    }
+
+    It 'stops on an empty or malformed UPN' {
+        { ConvertTo-IamBatchMoveRow -MaxRows 50 -Rows @((New-TestMoveRow -Upn ' ')) } | Should -Throw 'Row 1: UserPrincipalName is empty*'
+        { ConvertTo-IamBatchMoveRow -MaxRows 50 -Rows @((New-TestMoveRow -Upn 'jdoe.contoso.com')) } | Should -Throw "*is not a UPN*"
+    }
+
+    It 'stops on an empty department' {
+        { ConvertTo-IamBatchMoveRow -MaxRows 50 -Rows @((New-TestMoveRow), (New-TestMoveRow -Upn 'b@contoso.com' -Department '')) } | Should -Throw 'Row 2 (b@contoso.com): Department is empty*'
+    }
+
+    It 'stops on a UPN listed twice, whatever the case' {
+        { ConvertTo-IamBatchMoveRow -MaxRows 50 -Rows @((New-TestMoveRow), (New-TestMoveRow -Upn 'JDOE@contoso.com' -Department 'IT')) } | Should -Throw '*Listed more than once: jdoe@contoso.com*'
+    }
+}
+
+Describe 'Resolve-IamUserSource' {
+    It 'sends an AD user to the hybrid mover' {
+        Mock Get-ADUser -ModuleName IamAutomation.Common -MockWith { [pscustomobject]@{ UserPrincipalName = 'jdoe@lab.local' } }
+        Mock Get-MgUser -ModuleName IamAutomation.Common
+        Resolve-IamUserSource -UserPrincipalName 'jdoe@lab.local' -AdAvailable $true | Should -Be 'Hybrid'
+        Should -Invoke Get-MgUser -ModuleName IamAutomation.Common -Times 0 -Exactly
+    }
+
+    It 'sends a cloud-only user to the cloud mover' {
+        Mock Get-ADUser -ModuleName IamAutomation.Common
+        Mock Get-MgUser -ModuleName IamAutomation.Common -MockWith {
+            [pscustomobject]@{ Id = 'u1'; UserPrincipalName = 'jdoe@contoso.com'; OnPremisesSyncEnabled = $null }
+        }
+        Resolve-IamUserSource -UserPrincipalName 'jdoe@contoso.com' -AdAvailable $true | Should -Be 'Cloud'
+    }
+
+    It 'does not ask AD without the ActiveDirectory module' {
+        Mock Get-ADUser -ModuleName IamAutomation.Common
+        Mock Get-MgUser -ModuleName IamAutomation.Common -MockWith {
+            [pscustomobject]@{ Id = 'u1'; UserPrincipalName = 'jdoe@contoso.com'; OnPremisesSyncEnabled = $null }
+        }
+        Resolve-IamUserSource -UserPrincipalName 'jdoe@contoso.com' -AdAvailable $false | Should -Be 'Cloud'
+        Should -Invoke Get-ADUser -ModuleName IamAutomation.Common -Times 0 -Exactly
+    }
+
+    It 'stops a synced user when this machine has no AD module' {
+        Mock Get-MgUser -ModuleName IamAutomation.Common -MockWith {
+            [pscustomobject]@{ Id = 'u1'; UserPrincipalName = 'jdoe@contoso.com'; OnPremisesSyncEnabled = $true }
+        }
+        { Resolve-IamUserSource -UserPrincipalName 'jdoe@contoso.com' -AdAvailable $false } | Should -Throw '*domain-joined machine with RSAT*'
+    }
+
+    It 'stops a synced user listed by a UPN AD does not have' {
+        Mock Get-ADUser -ModuleName IamAutomation.Common
+        Mock Get-MgUser -ModuleName IamAutomation.Common -MockWith {
+            [pscustomobject]@{ Id = 'u1'; UserPrincipalName = 'jdoe@contoso.onmicrosoft.com'; OnPremisesSyncEnabled = $true }
+        }
+        { Resolve-IamUserSource -UserPrincipalName 'jdoe@contoso.onmicrosoft.com' -AdAvailable $true } | Should -Throw '*Use the AD UPN*'
+    }
+
+    It 'stops a user found nowhere' {
+        Mock Get-ADUser -ModuleName IamAutomation.Common
+        Mock Get-MgUser -ModuleName IamAutomation.Common
+        { Resolve-IamUserSource -UserPrincipalName 'ghost@contoso.com' -AdAvailable $true } | Should -Throw '*not found in AD or Entra ID*'
+    }
+
+    It 'escapes an apostrophe in the UPN for both lookups' {
+        Mock Get-ADUser -ModuleName IamAutomation.Common
+        Mock Get-MgUser -ModuleName IamAutomation.Common -MockWith {
+            [pscustomobject]@{ Id = 'u1'; UserPrincipalName = "o'brien@contoso.com"; OnPremisesSyncEnabled = $null }
+        }
+        Resolve-IamUserSource -UserPrincipalName "o'brien@contoso.com" -AdAvailable $true | Should -Be 'Cloud'
+        Should -Invoke Get-ADUser -ModuleName IamAutomation.Common -Times 1 -Exactly -ParameterFilter { $Filter -eq "UserPrincipalName -eq 'o''brien@contoso.com'" }
+        Should -Invoke Get-MgUser -ModuleName IamAutomation.Common -Times 1 -Exactly -ParameterFilter { $Filter -eq "userPrincipalName eq 'o''brien@contoso.com'" }
     }
 }

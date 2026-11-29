@@ -74,6 +74,7 @@ else {
     $rows = @([pscustomobject]@{ GivenName = $GivenName; Surname = $Surname; Department = $Department; JobTitle = $JobTitle; Manager = $Manager })
 }
 if ($rows.Count -eq 0) { throw 'No joiners to process.' }
+if ($PSCmdlet.ParameterSetName -eq 'Csv') { Assert-IamBatchSize -Count $rows.Count -Limit (Get-IamBatchLimit -Config $cfg) -What 'joiners' }
 
 # Validate every row before signing in or changing anything.
 $i = 0

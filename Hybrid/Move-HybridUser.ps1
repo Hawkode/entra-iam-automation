@@ -33,10 +33,16 @@
 .PARAMETER PassThru
     Return one result object instead of the review table, for a caller such as a GUI:
     Upn, Applied, Plan, From/To department, title and manager, Review (the items that do
-    not follow the move) and ReviewCsv. Hybrid adds FromOU, ToOU and Cloud
+    not follow the move) and ReviewCsv. Hybrid adds FromOU, ToOU, CloudId and Cloud
     (Synced, Deleted when the new OU is outside the sync scope, Not checked when the
-    user did not show up within 60 seconds, Not run under -WhatIf). Also returned under -WhatIf (Applied is
-    $false), since the review is read-only.
+    user did not show up within 60 seconds, Sync pending with -SkipSync, Not run under -WhatIf).
+    Also returned under -WhatIf (Applied is $false), since the review is read-only.
+.PARAMETER SkipSync
+    Change AD only and leave the delta sync to the caller. For Batch\Invoke-BatchMove.ps1,
+    which moves every hybrid user first and then runs one sync for the whole batch.
+.PARAMETER NoReviewCsv
+    Log the review items but write no review CSV. For Batch\Invoke-BatchMove.ps1, which writes
+    one review file for the whole batch.
 .EXAMPLE
     .\Hybrid\Move-HybridUser.ps1 -UserPrincipalName sofia.novak@contoso.com -Department HR -WhatIf
 .EXAMPLE
@@ -49,7 +55,9 @@ param(
     [string]$JobTitle,
     [string]$Manager,
     [switch]$PassThru,
-    [int]$SyncTimeoutSeconds = 600
+    [int]$SyncTimeoutSeconds = 600,
+    [switch]$SkipSync,
+    [switch]$NoReviewCsv
 )
 
 $ErrorActionPreference = 'Stop'
@@ -96,7 +104,7 @@ if (-not $deptChange -and -not $moveOU -and -not $titleChange -and -not $manager
             Upn = $UserPrincipalName; Applied = $false; Plan = 'Nothing to change'
             FromDepartment = $oldDept; ToDepartment = $newDept; FromTitle = $ad.Title; ToTitle = $ad.Title
             FromManager = $oldManagerUpn; ToManager = $oldManagerUpn; FromOU = $oldOU; ToOU = $newOU
-            Cloud = 'Not run'; Review = @(); ReviewCsv = $null
+            CloudId = $cloud.Id; Cloud = 'Not run'; Review = @(); ReviewCsv = $null
         }
     }
     return
@@ -128,7 +136,7 @@ if ($deptChange) { $parts += "department '$oldDept' -> '$newDept'" }
 if ($titleChange) { $parts += "job title '$($ad.Title)' -> '$newTitle'" }
 if ($managerChange) { $parts += "manager $oldManagerUpn -> $($newManager.UserPrincipalName)" }
 if ($moveOU) { $parts += "move to $newOU" }
-$what = ($parts -join ', ') + ', delta sync'
+$what = ($parts -join ', ') + $(if ($SkipSync) { ', sync left to the batch' } else { ', delta sync' })
 
 $applied = $false
 $cloudState = 'Not run'
@@ -141,7 +149,11 @@ if ($PSCmdlet.ShouldProcess($UserPrincipalName, $what)) {
     if ($moveOU) { Move-ADObject -Identity $ad.ObjectGUID -TargetPath $newOU }
     Write-IamLog -Message "Moved $UserPrincipalName in AD. $what"
     $applied = $true
-
+}
+if ($applied -and $SkipSync) {
+    $cloudState = 'Sync pending'
+}
+elseif ($applied) {
     $null = Invoke-IamDeltaSync -Server $cfg.EntraConnectServer -TimeoutSeconds $SyncTimeoutSeconds
     $after = Wait-IamCloudUser -UserId $cloud.Id -TimeoutSeconds 60
     if ($after -eq 'Deleted') {
@@ -164,11 +176,13 @@ $csv = $null
 if ($review.Count -gt 0) {
     $summary = ($review | ForEach-Object { "$($_.Type): $($_.Name)" }) -join '; '
     Write-IamLog -Level WARN -Message "$($review.Count) item(s) do not follow the move for ${UserPrincipalName}. Review with the new manager: $summary"
-    $csv = Get-IamOutputPath -Prefix 'HybridMoverReview'
-    $reviewRows = @($review | Select-Object @{ n = 'Upn'; e = { $UserPrincipalName } }, @{ n = 'From'; e = { $oldDept } },
-        @{ n = 'To'; e = { $newDept } }, Type, Name, Id)
-    Export-IamCsv -InputObject $reviewRows -Path $csv
-    Write-IamLog -Message "Review list: $csv"
+    if (-not $NoReviewCsv) {
+        $csv = Get-IamOutputPath -Prefix 'HybridMoverReview'
+        $reviewRows = @($review | Select-Object @{ n = 'Upn'; e = { $UserPrincipalName } }, @{ n = 'From'; e = { $oldDept } },
+            @{ n = 'To'; e = { $newDept } }, Type, Name, Id)
+        Export-IamCsv -InputObject $reviewRows -Path $csv
+        Write-IamLog -Message "Review list: $csv"
+    }
     if (-not $PassThru) { $review | Format-Table Type, Name -AutoSize }
 }
 else {
@@ -181,7 +195,7 @@ if ($PassThru) {
         FromDepartment = $oldDept; ToDepartment = $newDept
         FromTitle = $ad.Title; ToTitle = $(if ($titleChange) { $newTitle } else { $ad.Title })
         FromManager = $oldManagerUpn; ToManager = $(if ($managerChange) { $newManager.UserPrincipalName } else { $oldManagerUpn })
-        FromOU = $oldOU; ToOU = $newOU; Cloud = $cloudState
+        FromOU = $oldOU; ToOU = $newOU; CloudId = $cloud.Id; Cloud = $cloudState
         Review = @($review); ReviewCsv = $csv
     }
 }

@@ -37,6 +37,10 @@
     # Exact department names your dynamic groups key on. Joiner and mover reject anything else.
     AllowedDepartments   = @('HR', 'IT', 'Engineering', 'Customer Support', 'Warehouse', 'Finance')
 
+    # Most users one CSV may hold (joiner CSVs, Batch\Invoke-BatchMove.ps1). A wrong file then stops
+    # before anything changes. Optional, default 50.
+    BatchMaxUsers        = 50
+
     # ---- Hybrid scripts only ----
 
     # Department name -> OU where its users live. The keys are the allowed departments
