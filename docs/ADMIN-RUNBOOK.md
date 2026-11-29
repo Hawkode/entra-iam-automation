@@ -122,6 +122,7 @@ cd .\entra-iam-automation
 .\Setup\Install-IamAutomation.ps1 -Scope AllUsers
 ```
 - Replace `v1.9.1` with the tag you are installing.
+- If `git clone` fails ("Remote branch ... not found": check the tag name, it is lowercase `v`), stop and run the Rollback line. The copy steps after it would build a broken folder.
 - AllSigned: sign again (step 7). Every update breaks the old signatures.
 - Run the smoke test (step 9) with previews only.
 - Verify: the report runs and the event log shows the run.
