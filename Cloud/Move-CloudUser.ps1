@@ -27,6 +27,9 @@
     Upn, Applied, Plan, From/To department, title and manager, Review (the items that do
     not follow the move) and ReviewCsv. Also returned under -WhatIf (Applied is
     $false), since the review is read-only.
+.PARAMETER NoReviewCsv
+    Log the review items but write no review CSV. For Batch\Invoke-BatchMove.ps1, which writes
+    one review file for the whole batch.
 .EXAMPLE
     .\Cloud\Move-CloudUser.ps1 -UserPrincipalName sofia.novak@contoso.onmicrosoft.com -Department HR -WhatIf
 .EXAMPLE
@@ -38,7 +41,8 @@ param(
     [Parameter(Mandatory)][string]$Department,
     [string]$JobTitle,
     [string]$Manager,
-    [switch]$PassThru
+    [switch]$PassThru,
+    [switch]$NoReviewCsv
 )
 
 $ErrorActionPreference = 'Stop'
@@ -121,11 +125,13 @@ if ($review.Count -gt 0) {
     $summary = ($review | ForEach-Object { "$($_.Type): $($_.Name)" }) -join '; '
     Write-IamLog -Level WARN -Message "$($review.Count) item(s) do not follow the move for ${UserPrincipalName}. Review with the new manager: $summary"
 
-    $csv = Get-IamOutputPath -Prefix 'MoverReview'
-    $reviewRows = @($review | Select-Object @{ n = 'Upn'; e = { $UserPrincipalName } }, @{ n = 'From'; e = { $oldDept } },
-        @{ n = 'To'; e = { $newDept } }, Type, Name, Id)
-    Export-IamCsv -InputObject $reviewRows -Path $csv
-    Write-IamLog -Message "Review list: $csv"
+    if (-not $NoReviewCsv) {
+        $csv = Get-IamOutputPath -Prefix 'MoverReview'
+        $reviewRows = @($review | Select-Object @{ n = 'Upn'; e = { $UserPrincipalName } }, @{ n = 'From'; e = { $oldDept } },
+            @{ n = 'To'; e = { $newDept } }, Type, Name, Id)
+        Export-IamCsv -InputObject $reviewRows -Path $csv
+        Write-IamLog -Message "Review list: $csv"
+    }
 
     if (-not $PassThru) { $review | Format-Table Type, Name -AutoSize }
 }

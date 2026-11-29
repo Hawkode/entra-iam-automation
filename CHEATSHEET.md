@@ -34,6 +34,14 @@ cd C:\Tools\entra-iam-automation
 .\Hybrid\Disable-HybridLeaver.ps1 -UserPrincipalName jane.doe@contoso.com -Ticket INC12345 -RemoveAuthMethods -ConvertMailbox -WhatIf
 ```
 
+## Many users at once (cloud and hybrid in one file)
+```powershell
+.\Batch\Invoke-BatchMove.ps1 -CsvPath .\movers.csv -Ticket CHG1042 -WhatIf   # preview every row, results CSV in output\
+.\Batch\Invoke-BatchMove.ps1 -CsvPath .\movers.csv -Ticket CHG1042           # move, one sync for the hybrid rows
+.\Cloud\New-CloudJoiner.ps1 -CsvPath .\joiners.csv -WhatIf                     # joiners from CSV (Hybrid\New-HybridJoiner.ps1 the same)
+```
+- Columns: `UserPrincipalName,Department,JobTitle,Manager`. Synced users: their AD UPN. At most `BatchMaxUsers` rows (default 50).
+
 ## Reports (read-only, no -WhatIf)
 ```powershell
 .\Reports\Get-MfaRegistration.ps1

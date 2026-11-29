@@ -4,6 +4,7 @@
 $script:RepoRoot = Split-Path -Path $PSScriptRoot -Parent
 
 $script:IamGraphClientId = $null   # set by Import-IamConfig from GraphClientId
+$script:GraphCliClientId = '14d82eec-204b-4c2f-b7e8-296a70dab67e'   # Microsoft Graph Command Line Tools
 
 # Windows Event Log copy of every log line (Setup\Register-IamEventSource.ps1 registers the source).
 $script:IamEventSource = 'IamAutomation'
@@ -932,6 +933,15 @@ function Connect-IamGraph {
         throw ('The Microsoft Graph PowerShell modules are not installed for this PowerShell 7. Run .\Setup\Install-IamAutomation.ps1 ' +
             'from a PowerShell 7 window opened directly (modules installed from Windows PowerShell only show up in a pwsh started from it). Nothing was changed.')
     }
+    # A batch runs one script per user. Reuse the session when it is the same tenant and app and
+    # already holds every scope, instead of signing in and logging a line for each user again.
+    $app = if ($ClientId) { $ClientId } else { $script:GraphCliClientId }
+    $ctx = Get-MgContext
+    if ($ctx -and "$($ctx.TenantId)" -eq $TenantId -and "$($ctx.ClientId)" -eq $app -and
+        -not @($Scopes | Where-Object { @($ctx.Scopes) -notcontains $_ })) {
+        Write-Verbose "Already connected to $TenantId as $($ctx.Account) with the scopes this script needs."
+        return
+    }
     $connect = @{ TenantId = $TenantId; Scopes = $Scopes; NoWelcome = $true; ErrorAction = 'Stop' }
     if ($ClientId) { $connect.ClientId = $ClientId }
     Connect-MgGraph @connect
@@ -977,6 +987,122 @@ function Assert-IamSyncState {
     if ($Expected -eq 'Cloud' -and $isSynced) { throw "$UserPrincipalName is synced from AD. Use the Hybrid script." }
     if ($Expected -eq 'Hybrid' -and -not $isSynced) { throw "$UserPrincipalName is cloud-only. Use the Cloud script." }
     $user
+}
+
+# ---- Batches ----
+
+function Get-IamBatchLimit {
+    <#
+    .SYNOPSIS
+        Most users one batch may hold: BatchMaxUsers in config.local.psd1, default 50.
+    .DESCRIPTION
+        Applies to joiner CSVs and Batch\Invoke-BatchMove.ps1. A wrong file then stops before
+        anything changes, not after hundreds of accounts. Split a bigger job into several files.
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Config)
+    if (-not $Config.Contains('BatchMaxUsers') -or "$($Config['BatchMaxUsers'])".Trim() -eq '') { return 50 }
+    $n = 0
+    if (-not [int]::TryParse("$($Config['BatchMaxUsers'])", [ref]$n) -or $n -lt 1 -or $n -gt 500) {
+        throw 'BatchMaxUsers in config.local.psd1 must be a whole number from 1 to 500.'
+    }
+    $n
+}
+
+function Assert-IamBatchSize {
+    <#
+    .SYNOPSIS
+        Stops before signing in when a CSV has no rows or more rows than the batch limit.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][int]$Count,
+        [Parameter(Mandatory)][int]$Limit,
+        [string]$What = 'rows'
+    )
+    if ($Count -eq 0) { throw "The CSV has no $What. Nothing changed." }
+    if ($Count -gt $Limit) {
+        throw "The CSV has $Count $What, over the batch limit of $Limit (BatchMaxUsers in config.local.psd1). Split it into smaller files. Nothing changed."
+    }
+}
+
+function ConvertTo-IamBatchMoveRow {
+    <#
+    .SYNOPSIS
+        Checks a batch move CSV before anything signs in or changes, and returns one clean row per user.
+    .DESCRIPTION
+        Columns: UserPrincipalName and Department (required), JobTitle and Manager (optional).
+        Stops on: no rows, more rows than -MaxRows, a missing column, an empty or malformed UPN,
+        an empty department, or a UPN listed twice. The mover checks each department name itself,
+        against AllowedDepartments (cloud) or DepartmentOUs (hybrid), during the preview.
+        Row numbers count data rows: row 1 is the first line under the header.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Rows,
+        [Parameter(Mandatory)][int]$MaxRows
+    )
+    Assert-IamBatchSize -Count $Rows.Count -Limit $MaxRows -What 'users'
+    $columns = @($Rows[0].PSObject.Properties.Name)
+    $missing = @('UserPrincipalName', 'Department' | Where-Object { $columns -notcontains $_ })
+    if ($missing) {
+        throw "The CSV has no $($missing -join ' or ') column. Columns: UserPrincipalName, Department, JobTitle, Manager. Nothing changed."
+    }
+    $i = 0
+    $out = @(foreach ($r in $Rows) {
+            $i++
+            $upn = "$($r.UserPrincipalName)".Trim()
+            $dept = "$($r.Department)".Trim()
+            if (-not $upn) { throw "Row ${i}: UserPrincipalName is empty. Nothing changed." }
+            if ($upn -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { throw "Row ${i}: '$upn' is not a UPN. Nothing changed." }
+            if (-not $dept) { throw "Row $i (${upn}): Department is empty. Nothing changed." }
+            [pscustomobject]@{
+                Row               = $i
+                UserPrincipalName = $upn
+                Department        = $dept
+                JobTitle          = "$($r.JobTitle)".Trim()
+                Manager           = "$($r.Manager)".Trim()
+            }
+        })
+    $dupes = @($out | Group-Object -Property { $_.UserPrincipalName.ToLowerInvariant() } | Where-Object Count -GT 1)
+    if ($dupes) {
+        throw "Listed more than once: $(($dupes | ForEach-Object { $_.Group[0].UserPrincipalName }) -join ', '). Nothing changed."
+    }
+    $out
+}
+
+function Resolve-IamUserSource {
+    <#
+    .SYNOPSIS
+        Says whether a user is managed in AD (Hybrid) or in Entra ID (Cloud), so a batch sends each
+        row to the right script.
+    .DESCRIPTION
+        With the ActiveDirectory module (-AdAvailable): an AD user with this UPN is Hybrid.
+        Otherwise the Entra ID account decides: cloud-only is Cloud; synced from AD stops the row,
+        because the hybrid mover needs the AD UPN and the AD module. Read-only.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][string]$UserPrincipalName,
+        [bool]$AdAvailable
+    )
+    $q = $UserPrincipalName -replace "'", "''"
+    if ($AdAvailable) {
+        $ad = Get-ADUser -Filter "UserPrincipalName -eq '$q'" -ErrorAction Stop
+        if ($ad) { return 'Hybrid' }
+    }
+    $cloud = @(Get-MgUser -Filter "userPrincipalName eq '$q'" -Property Id, UserPrincipalName, OnPremisesSyncEnabled -ErrorAction Stop)
+    if ($cloud.Count -eq 0) {
+        $where = if ($AdAvailable) { 'AD or Entra ID' } else { 'Entra ID (AD not checked: no ActiveDirectory module on this machine)' }
+        throw "$UserPrincipalName not found in $where."
+    }
+    if ($cloud[0].OnPremisesSyncEnabled -eq $true) {
+        if ($AdAvailable) { throw "$UserPrincipalName is synced from AD, but no AD user has that UPN. Use the AD UPN in the CSV." }
+        throw "$UserPrincipalName is synced from AD. Run the batch on a domain-joined machine with RSAT (ActiveDirectory module)."
+    }
+    'Cloud'
 }
 
 function Revoke-IamUserSession {
@@ -1502,4 +1628,4 @@ Export-ModuleMember -Function Write-IamLog, Test-IamEventSource, Import-IamConfi
     Assert-IamVerifiedDomain, ConvertTo-IamImmutableId, Get-IamSyncedCloudUser, ConvertTo-IamAdAnchorMap,
     ConvertTo-IamConfigText, Test-IamOuInSyncScope, ConvertFrom-IamMsolDescription, Get-IamUpnFormatGuess,
     Get-IamBreakGlassCandidate, Get-IamLicenceFinding, Get-IamCredentialFinding, Get-IamGroupOwnerFinding,
-    Get-IamAdHygieneFinding
+    Get-IamAdHygieneFinding, Get-IamBatchLimit, Assert-IamBatchSize, ConvertTo-IamBatchMoveRow, Resolve-IamUserSource
