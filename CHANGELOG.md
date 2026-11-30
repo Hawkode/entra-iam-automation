@@ -4,6 +4,9 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Changed
+- Admin runbook: Git and the hybrid prerequisites (RSAT, ADSyncOperators on the Entra Connect server) under Before you start; step 8 points to the console's own install checklist.
+
 ## [1.11.0] - 2026-11-30
 
 ### Added
