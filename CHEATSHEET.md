@@ -42,6 +42,12 @@ cd C:\Tools\entra-iam-automation
 ```
 - Columns: `UserPrincipalName,Department,JobTitle,Manager`. Synced users: their AD UPN. At most `BatchMaxUsers` rows (default 50).
 
+```powershell
+.\Batch\Invoke-BatchLeaver.ps1 -CsvPath .\leavers.csv -WhatIf                 # preview every leaver
+.\Batch\Invoke-BatchLeaver.ps1 -CsvPath .\leavers.csv -ExpectedCount 3        # offboard, one user at a time, each in full
+```
+- Columns: `UserPrincipalName,Ticket` (a ticket on every row). At most `BatchMaxLeavers` rows (default 10). Mailbox conversion: one at a time.
+
 ## Reports (read-only, no -WhatIf)
 ```powershell
 .\Reports\Get-MfaRegistration.ps1
