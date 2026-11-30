@@ -9,6 +9,9 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 - `BatchMaxLeavers` (optional config key, default 10, at most 50).
 - Shared module: `ConvertTo-IamBatchLeaverRow`, with tests. `Get-IamBatchLimit` takes `-Key`, `-Default` and `-Max`; `Assert-IamBatchSize` names the key it checked.
 
+### Tested in the lab
+- Batch leaver on the hybrid lab: a break-glass row blocked with nothing changed, preview, a wrong `-ExpectedCount` changing nothing, then a cloud-only and a synced user offboarded, each in full.
+
 ## [1.10.0] - 2026-11-29
 
 ### Added
