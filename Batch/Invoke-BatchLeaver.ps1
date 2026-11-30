@@ -73,23 +73,32 @@ Write-IamLog -Message "Batch leaver from ${CsvPath}: $($rows.Count) user(s). AD 
 
 function Invoke-BatchLeaverRow {
     # Runs the right leaver for one row and returns its PassThru object.
-    param([Parameter(Mandatory)]$Row, [Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][bool]$Preview)
+    param(
+        [Parameter(Mandatory)]$Row,
+        [Parameter(Mandatory)][string]$Source,
+        [Parameter(Mandatory)][bool]$Preview,
+        [bool]$Keep,
+        [bool]$RemoveAuth,
+        [int]$Timeout
+    )
     $splat = @{
         UserPrincipalName = $Row.UserPrincipalName
         PassThru          = $true
         WhatIf            = $Preview
         Confirm           = $false
     }
-    if ($KeepLicense) { $splat.KeepLicense = $true }
-    if ($RemoveAuthMethods) { $splat.RemoveAuthMethods = $true }
+    if ($Keep) { $splat.KeepLicense = $true }
+    if ($RemoveAuth) { $splat.RemoveAuthMethods = $true }
     if ($Source -eq 'Hybrid') {
         $splat.Ticket = $Row.Ticket
-        $splat.SyncTimeoutSeconds = $SyncTimeoutSeconds
+        $splat.SyncTimeoutSeconds = $Timeout
         $leaver = $hybridLeaver
     }
     else { $leaver = $cloudLeaver }
     @(& $leaver @splat) | Where-Object { $_ -and $_.PSObject.Properties.Name -contains 'Applied' } | Select-Object -Last 1
 }
+
+$rowOptions = @{ Keep = $KeepLicense.IsPresent; RemoveAuth = $RemoveAuthMethods.IsPresent; Timeout = $SyncTimeoutSeconds }
 
 # ---- Preview every row: nothing changes unless all of them pass ----
 $results = @(foreach ($r in $rows) {
@@ -99,7 +108,7 @@ $results = @(foreach ($r in $rows) {
         }
         try {
             $res.Source = Resolve-IamUserSource -UserPrincipalName $r.UserPrincipalName -AdAvailable $adAvailable
-            $p = Invoke-BatchLeaverRow -Row $r -Source $res.Source -Preview $true
+            $p = Invoke-BatchLeaverRow -Row $r -Source $res.Source -Preview $true @rowOptions
             if (-not $p) { throw 'The leaver returned no result.' }
             $res.Plan = (@($p.Plan) -join '; ')
             $res.Manual = (@($p.Manual) -join '; ')
@@ -154,7 +163,7 @@ if (-not $PSCmdlet.ShouldProcess("$($ready.Count) leaver(s) from $CsvPath", 'Off
 foreach ($res in $ready) {
     $row = $rows | Where-Object Row -EQ $res.Row
     try {
-        $p = Invoke-BatchLeaverRow -Row $row -Source $res.Source -Preview $false
+        $p = Invoke-BatchLeaverRow -Row $row -Source $res.Source -Preview $false @rowOptions
         if (-not $p -or -not $p.Applied) { throw 'The leaver did not apply the change.' }
         $res.Manual = (@($p.Manual) -join '; ')
         $res.LeaverCsv = "$($p.Csv)"
