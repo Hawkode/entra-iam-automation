@@ -25,7 +25,7 @@ Do these in order, on the machine the operators will use: a Windows admin workst
 - `PowerShell 7 (opened from Start, elevated) > run` - use the newest tag from Releases
 
 ```powershell
-git clone --branch v1.10.0 --depth 1 https://github.com/Hawkode/entra-iam-automation.git C:\Tools\entra-iam-automation
+git clone --branch v1.11.0 --depth 1 https://github.com/Hawkode/entra-iam-automation.git C:\Tools\entra-iam-automation
 cd C:\Tools\entra-iam-automation
 ```
 
@@ -115,13 +115,13 @@ Read the release's CHANGELOG first. If the release adds Graph scopes, add them t
 ```powershell
 cd C:\Tools
 Rename-Item entra-iam-automation entra-iam-automation.old
-git clone --branch v1.10.0 --depth 1 https://github.com/Hawkode/entra-iam-automation.git entra-iam-automation
+git clone --branch v1.11.0 --depth 1 https://github.com/Hawkode/entra-iam-automation.git entra-iam-automation
 Copy-Item .\entra-iam-automation.old\config.local.psd1 .\entra-iam-automation\
 Copy-Item .\entra-iam-automation.old\output .\entra-iam-automation\ -Recurse
 cd .\entra-iam-automation
 .\Setup\Install-IamAutomation.ps1 -Scope AllUsers
 ```
-- Replace `v1.10.0` with the tag you are installing.
+- Replace `v1.11.0` with the tag you are installing.
 - If `git clone` fails ("Remote branch ... not found": check the tag name, it is lowercase `v`), stop and run the Rollback line. The copy steps after it would build a broken folder.
 - AllSigned: sign again (step 7). Every update breaks the old signatures.
 - Run the smoke test (step 9) with previews only.
