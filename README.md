@@ -12,7 +12,7 @@ Companion to [IAM Lab in Microsoft Entra ID](https://hawkode.github.io/projects/
 | `Cloud/` | Joiner, mover, leaver for cloud-only users |
 | `Hybrid/` | Joiner, mover, leaver for users synced from AD DS (AD first, then Entra Connect sync, then Graph) |
 | `Reports/` | Read-only security reports, same in cloud-only and hybrid tenants. `Get-AdHygiene` reads AD only |
-| `Batch/` | `Invoke-BatchMove.ps1`: moves many users from one CSV, cloud-only and synced users in the same file, one sync for the batch |
+| `Batch/` | `Invoke-BatchMove.ps1`: moves many users from one CSV, cloud-only and synced users in the same file, one sync for the batch. `Invoke-BatchLeaver.ps1`: offboards up to `BatchMaxLeavers` users from one CSV, a ticket per row, each user offboarded in full |
 | `Governance/` | Access review campaigns: extract per reviewer, then apply the decisions with evidence |
 | `Setup/` | `New-IamConfig.ps1`: builds `config.local.psd1` from what the tenant and AD already know. `New-IamAppRegistration.ps1`: your own app registration for sign-in (recommended for teams). `Register-IamEventSource.ps1`: the event log source for the audit record. `Install-IamAutomation.ps1`: sets up a machine. `Set-IamSignature.ps1`: signs the scripts for `AllSigned` |
 | `Shared/` | Common module used by every script |
@@ -91,6 +91,7 @@ Assigning a group needs Entra ID P1. Without it, name the operators with `-Opera
 | `BreakGlassUpns` | Leaver, reports | Emergency access accounts. The leaver refuses to touch them. `Get-MfaRegistration` flags them without phishing-resistant MFA, the other reports mark them as expected |
 | `AllowedDepartments` | Joiner, mover | Exact department names your dynamic groups key on |
 | `BatchMaxUsers` | Joiner CSV, batch move (optional) | Most users one CSV may hold. Default 50, allowed 1 to 500. A bigger job goes in several files |
+| `BatchMaxLeavers` | Batch leaver (optional) | Most leavers one CSV may hold. Default 10, allowed 1 to 50 |
 | `DepartmentOUs` | Hybrid joiner, mover | Department name to OU. The keys are the allowed departments in hybrid scripts |
 | `LeaversOU` | Hybrid leaver | OU for disabled leavers. Check its sync scope first (see below) |
 | `EntraConnectServer` | Hybrid | Active Entra Connect server (not staging) |
@@ -155,13 +156,24 @@ The same applies to the mover: if a department OU is outside the scope, moving a
 
 A row that fails during the move is recorded and the batch carries on. With `-WhatIf` it stops after the preview. Hybrid rows need a domain-joined machine with RSAT and the hybrid config keys. Same Graph scopes and roles as the two movers.
 
+## Batch leavers (cloud and hybrid)
+`Batch\Invoke-BatchLeaver.ps1 -CsvPath <file>` offboards several leavers, for a site closure or a group leaving the same day. Columns: `UserPrincipalName` and `Ticket`, both on every row (sample: `samples\leavers.example.csv`). Synced users go in with their AD UPN.
+
+1. Checks the whole file before signing in: columns, UPN format, a ticket on every row, no UPN twice, at most `BatchMaxLeavers` rows (default 10).
+2. Finds where each user lives and previews every row with its leaver (`-WhatIf`). The leavers' own refusals apply per row: break-glass accounts, your own account, AD protected accounts. One blocked row stops the batch before anything changes.
+3. A real run needs `-ExpectedCount`: the number of users you expect to offboard. It must match the preview, or nothing changes.
+4. Offboards the users one after another, **each in full**: a hybrid leaver runs its AD steps, sync and Entra steps before the next user starts. A stop halfway never leaves a user disabled in AD but still signed in to the cloud. A row that fails is recorded, and the batch carries on so the others lose access.
+5. Writes `BatchLeaver-*.csv` (one line per row: source, ticket, status, plan, manual follow-up, the leaver's own CSV, error). Each user also gets the leaver's own CSV and audit lines.
+
+`-KeepLicense` and `-RemoveAuthMethods` apply to the whole batch. Mailbox conversion is not part of the batch: offboard those users one at a time with `-ConvertMailbox`.
+
 ## Safety controls
 - **Config check:** every script validates the config values it needs before signing in.
 - **Sync guard:** Cloud scripts stop on users synced from AD. Hybrid scripts stop on cloud-only users, and on synced users they cannot match by source anchor.
 - **Soft-match guard:** the hybrid joiner stops if the UPN already exists in Entra ID, because Entra Connect would match the new AD account onto that cloud account and take it over.
 - **Department allowlist:** departments must match `AllowedDepartments` (cloud) or a key of `DepartmentOUs` (hybrid), so a typo cannot create a user outside every dynamic group.
 - **Validate first:** the joiner checks every row, UPN and manager before creating anything. One bad row, nothing created. The mover checks the new manager before changing anything.
-- **Batches:** at most `BatchMaxUsers` users per CSV (default 50). The batch move previews every row first and changes nothing if one row is blocked, and it needs a ticket reference.
+- **Batches:** at most `BatchMaxUsers` users per CSV (default 50), and `BatchMaxLeavers` for leavers (default 10). Batches preview every row first and change nothing if one row is blocked. The batch move needs a ticket, the batch leaver a ticket on every row and `-ExpectedCount`.
 - **`-WhatIf`** on every script that changes something.
 - **Leavers:** list the full plan, then ask for confirmation once. Refuse break-glass accounts and the signed-in admin. The hybrid leaver also refuses AD protected accounts (`adminCount = 1`, members of Domain Admins and similar), which need a Tier 0 admin.
 - **Hybrid leaver order:** sessions are revoked only after Entra ID shows the account as disabled. Before that, with password hash sync, the old password still works in the cloud.
@@ -270,6 +282,7 @@ $cert.Thumbprint
 | Cloud/Disable-CloudLeaver.ps1 | Done, tested in lab (direct licences, `-RemoveAuthMethods` with TAP and email). `-PassThru`, password reset and `-RemoveAuthMethods` (TAP; Microsoft Authenticator as the default method, with a TAP) tested through the IAM console. Group-assigned licence tested in lab: no direct licence step, the group removed, and the audit log shows group-based licensing taking the licence 19 seconds later. The default-method retry has not run in the lab: in both runs Graph listed the default method last, so it went on the first pass (unit tests cover the retry, which now logs when it runs). Phone removal and `-ConvertMailbox` tested offline only. Device items tested in lab (two registered devices listed in the IAM console preview). OneDrive item: unit tests only (no SharePoint licence in the lab) |
 | Hybrid/New-HybridJoiner.ps1 | Done, tested in hybrid lab (AD DS + Entra Connect): single user, CSV (two departments, one sync), `-ResumeUserPrincipalName` after a forced sync timeout, soft-match guard. Verified-domain check tested in lab |
 | Hybrid/Move-HybridUser.ps1 | Done, tested in hybrid lab: department, title and OU change, review list, sync guard, source-anchor lookup (including a user whose AD and cloud UPNs differ), `-PassThru` preview and move with OU change and sync result through the IAM console |
+| Batch/Invoke-BatchLeaver.ps1 | New. Unit tests for the CSV checks and the leaver limit. Tested in hybrid lab: a break-glass row blocked with nothing changed, preview of a cloud-only and a synced user, a wrong `-ExpectedCount` changing nothing, then both offboarded (cloud 3 s; hybrid in full with its own sync, ticket stamped, moved to LeaversOU, sessions revoked, 36 s). A row that fails mid-batch: tested with stand-in leavers only |
 | Batch/Invoke-BatchMove.ps1 | New. Unit tests for the CSV checks, the cloud or hybrid routing and the session reuse. Tested in hybrid lab: one CSV with a cloud-only and a synced user, routed to the right mover, `-WhatIf` preview, real move with the OU change and one delta sync for the batch (hybrid row Synced), a file with an unknown user blocked with nothing changed, then the move back. A row that fails mid-batch: tested with stand-in movers only |
 | Hybrid/Disable-HybridLeaver.ps1 | Done, tested in hybrid lab (Leavers OU in sync scope, direct licence, no mailbox). Source-anchor lookup tested in lab. `-ConvertMailbox` tested offline only (no Exchange in the lab). `-PassThru` and `-RemoveAuthMethods` (none registered) tested through the IAM console. Device item tested in lab: a registered laptop listed for a person with OS and last sign-in (preview). OneDrive item: unit tests only (no SharePoint in the lab) |
 

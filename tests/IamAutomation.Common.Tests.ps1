@@ -1324,6 +1324,12 @@ Describe 'Get-IamBatchLimit' {
         Get-IamBatchLimit -Config @{ BatchMaxUsers = 20 } | Should -Be 20
     }
 
+    It 'reads the leaver limit with its own key, default and maximum' {
+        Get-IamBatchLimit -Config @{ BatchMaxUsers = 40 } -Key BatchMaxLeavers -Default 10 -Max 50 | Should -Be 10
+        Get-IamBatchLimit -Config @{ BatchMaxLeavers = 5 } -Key BatchMaxLeavers -Default 10 -Max 50 | Should -Be 5
+        { Get-IamBatchLimit -Config @{ BatchMaxLeavers = 51 } -Key BatchMaxLeavers -Default 10 -Max 50 } | Should -Throw 'BatchMaxLeavers*from 1 to 50*'
+    }
+
     It 'rejects <Value>' -ForEach @(@{ Value = 0 }, @{ Value = 501 }, @{ Value = 'many' }) {
         { Get-IamBatchLimit -Config @{ BatchMaxUsers = $Value } } | Should -Throw '*whole number from 1 to 500*'
     }
@@ -1447,5 +1453,42 @@ Describe 'Resolve-IamUserSource' {
         Resolve-IamUserSource -UserPrincipalName "o'brien@contoso.com" -AdAvailable $true | Should -Be 'Cloud'
         Should -Invoke Get-ADUser -ModuleName IamAutomation.Common -Times 1 -Exactly -ParameterFilter { $Filter -eq "UserPrincipalName -eq 'o''brien@contoso.com'" }
         Should -Invoke Get-MgUser -ModuleName IamAutomation.Common -Times 1 -Exactly -ParameterFilter { $Filter -eq "userPrincipalName eq 'o''brien@contoso.com'" }
+    }
+}
+
+Describe 'ConvertTo-IamBatchLeaverRow' {
+    It 'returns trimmed rows with their ticket' {
+        $rows = @(ConvertTo-IamBatchLeaverRow -MaxRows 10 -Rows @(
+                [pscustomobject]@{ UserPrincipalName = ' jdoe@contoso.com '; Ticket = ' INC1 ' },
+                [pscustomobject]@{ UserPrincipalName = 'asmith@contoso.com'; Ticket = 'INC2' }))
+        $rows.Count | Should -Be 2
+        $rows[0].UserPrincipalName | Should -Be 'jdoe@contoso.com'
+        $rows[0].Ticket | Should -Be 'INC1'
+        $rows[1].Row | Should -Be 2
+    }
+
+    It 'stops on a row without a ticket' {
+        { ConvertTo-IamBatchLeaverRow -MaxRows 10 -Rows @([pscustomobject]@{ UserPrincipalName = 'jdoe@contoso.com'; Ticket = '' }) } |
+            Should -Throw 'Row 1 (jdoe@contoso.com): Ticket is empty*'
+    }
+
+    It 'stops when the Ticket column is missing' {
+        { ConvertTo-IamBatchLeaverRow -MaxRows 10 -Rows @([pscustomobject]@{ UserPrincipalName = 'jdoe@contoso.com' }) } | Should -Throw '*no Ticket column*'
+    }
+
+    It 'stops over the leaver limit, naming its key' {
+        { ConvertTo-IamBatchLeaverRow -MaxRows 1 -Rows @(
+                [pscustomobject]@{ UserPrincipalName = 'a@contoso.com'; Ticket = '1' },
+                [pscustomobject]@{ UserPrincipalName = 'b@contoso.com'; Ticket = '2' }) } | Should -Throw '*2 leavers, over the batch limit of 1 (BatchMaxLeavers*'
+    }
+
+    It 'stops on a UPN listed twice' {
+        { ConvertTo-IamBatchLeaverRow -MaxRows 10 -Rows @(
+                [pscustomobject]@{ UserPrincipalName = 'jdoe@contoso.com'; Ticket = '1' },
+                [pscustomobject]@{ UserPrincipalName = 'JDOE@contoso.com'; Ticket = '2' }) } | Should -Throw '*Listed more than once*'
+    }
+
+    It 'stops on a malformed UPN' {
+        { ConvertTo-IamBatchLeaverRow -MaxRows 10 -Rows @([pscustomobject]@{ UserPrincipalName = 'John Doe'; Ticket = '1' }) } | Should -Throw "*is not a UPN*"
     }
 }

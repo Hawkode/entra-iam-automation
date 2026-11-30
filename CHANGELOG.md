@@ -4,6 +4,14 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Added
+- `Batch/Invoke-BatchLeaver.ps1`: offboards several leavers from one CSV (`UserPrincipalName`, `Ticket` on every row). Cloud-only and synced users can share a file. Every row is previewed with its leaver first, and one blocked row (break-glass, your own account, AD protected) stops the batch before anything changes. A real run needs `-ExpectedCount`, which must match the preview. Users are offboarded one after another, each in full (a hybrid leaver with its own sync), so a stop never leaves anyone half-offboarded; a failed row is recorded and the rest carry on. Writes a results CSV next to each leaver's own.
+- `BatchMaxLeavers` (optional config key, default 10, at most 50).
+- Shared module: `ConvertTo-IamBatchLeaverRow`, with tests. `Get-IamBatchLimit` takes `-Key`, `-Default` and `-Max`; `Assert-IamBatchSize` names the key it checked.
+
+### Tested in the lab
+- Batch leaver on the hybrid lab: a break-glass row blocked with nothing changed, preview, a wrong `-ExpectedCount` changing nothing, then a cloud-only and a synced user offboarded, each in full.
+
 ## [1.10.0] - 2026-11-29
 
 ### Added

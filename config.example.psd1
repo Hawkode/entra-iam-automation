@@ -41,6 +41,9 @@
     # before anything changes. Optional, default 50.
     BatchMaxUsers        = 50
 
+    # Most leavers one CSV may hold (Batch\Invoke-BatchLeaver.ps1). Optional, default 10, at most 50.
+    BatchMaxLeavers      = 10
+
     # ---- Hybrid scripts only ----
 
     # Department name -> OU where its users live. The keys are the allowed departments

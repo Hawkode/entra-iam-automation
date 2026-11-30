@@ -994,18 +994,24 @@ function Assert-IamSyncState {
 function Get-IamBatchLimit {
     <#
     .SYNOPSIS
-        Most users one batch may hold: BatchMaxUsers in config.local.psd1, default 50.
+        Most users one batch may hold: BatchMaxUsers in config.local.psd1 (default 50), or
+        BatchMaxLeavers for leavers (call with -Key BatchMaxLeavers -Default 10 -Max 50).
     .DESCRIPTION
-        Applies to joiner CSVs and Batch\Invoke-BatchMove.ps1. A wrong file then stops before
-        anything changes, not after hundreds of accounts. Split a bigger job into several files.
+        Applies to joiner CSVs, Batch\Invoke-BatchMove.ps1 and Batch\Invoke-BatchLeaver.ps1. A
+        wrong file then stops before anything changes. Split a bigger job into several files.
     #>
     [CmdletBinding()]
     [OutputType([int])]
-    param([Parameter(Mandatory)][System.Collections.IDictionary]$Config)
-    if (-not $Config.Contains('BatchMaxUsers') -or "$($Config['BatchMaxUsers'])".Trim() -eq '') { return 50 }
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Config,
+        [string]$Key = 'BatchMaxUsers',
+        [int]$Default = 50,
+        [int]$Max = 500
+    )
+    if (-not $Config.Contains($Key) -or "$($Config[$Key])".Trim() -eq '') { return $Default }
     $n = 0
-    if (-not [int]::TryParse("$($Config['BatchMaxUsers'])", [ref]$n) -or $n -lt 1 -or $n -gt 500) {
-        throw 'BatchMaxUsers in config.local.psd1 must be a whole number from 1 to 500.'
+    if (-not [int]::TryParse("$($Config[$Key])", [ref]$n) -or $n -lt 1 -or $n -gt $Max) {
+        throw "$Key in config.local.psd1 must be a whole number from 1 to $Max."
     }
     $n
 }
@@ -1019,11 +1025,12 @@ function Assert-IamBatchSize {
     param(
         [Parameter(Mandatory)][int]$Count,
         [Parameter(Mandatory)][int]$Limit,
-        [string]$What = 'rows'
+        [string]$What = 'rows',
+        [string]$Key = 'BatchMaxUsers'
     )
     if ($Count -eq 0) { throw "The CSV has no $What. Nothing changed." }
     if ($Count -gt $Limit) {
-        throw "The CSV has $Count $What, over the batch limit of $Limit (BatchMaxUsers in config.local.psd1). Split it into smaller files. Nothing changed."
+        throw "The CSV has $Count $What, over the batch limit of $Limit ($Key in config.local.psd1). Split it into smaller files. Nothing changed."
     }
 }
 
@@ -1064,6 +1071,43 @@ function ConvertTo-IamBatchMoveRow {
                 JobTitle          = "$($r.JobTitle)".Trim()
                 Manager           = "$($r.Manager)".Trim()
             }
+        })
+    $dupes = @($out | Group-Object -Property { $_.UserPrincipalName.ToLowerInvariant() } | Where-Object Count -GT 1)
+    if ($dupes) {
+        throw "Listed more than once: $(($dupes | ForEach-Object { $_.Group[0].UserPrincipalName }) -join ', '). Nothing changed."
+    }
+    $out
+}
+
+function ConvertTo-IamBatchLeaverRow {
+    <#
+    .SYNOPSIS
+        Checks a batch leaver CSV before anything signs in or changes, and returns one clean row per user.
+    .DESCRIPTION
+        Columns: UserPrincipalName and Ticket, both required on every row. Stops on: no rows, more
+        rows than -MaxRows (BatchMaxLeavers), a missing column, an empty or malformed UPN, an empty
+        ticket, or a UPN listed twice. Row numbers count data rows.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Rows,
+        [Parameter(Mandatory)][int]$MaxRows
+    )
+    Assert-IamBatchSize -Count $Rows.Count -Limit $MaxRows -What 'leavers' -Key 'BatchMaxLeavers'
+    $columns = @($Rows[0].PSObject.Properties.Name)
+    $missing = @('UserPrincipalName', 'Ticket' | Where-Object { $columns -notcontains $_ })
+    if ($missing) {
+        throw "The CSV has no $($missing -join ' or ') column. Columns: UserPrincipalName, Ticket. Nothing changed."
+    }
+    $i = 0
+    $out = @(foreach ($r in $Rows) {
+            $i++
+            $upn = "$($r.UserPrincipalName)".Trim()
+            $ticket = "$($r.Ticket)".Trim()
+            if (-not $upn) { throw "Row ${i}: UserPrincipalName is empty. Nothing changed." }
+            if ($upn -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { throw "Row ${i}: '$upn' is not a UPN. Nothing changed." }
+            if (-not $ticket) { throw "Row $i (${upn}): Ticket is empty. Every leaver needs its own ticket. Nothing changed." }
+            [pscustomobject]@{ Row = $i; UserPrincipalName = $upn; Ticket = $ticket }
         })
     $dupes = @($out | Group-Object -Property { $_.UserPrincipalName.ToLowerInvariant() } | Where-Object Count -GT 1)
     if ($dupes) {
@@ -1628,4 +1672,4 @@ Export-ModuleMember -Function Write-IamLog, Test-IamEventSource, Import-IamConfi
     Assert-IamVerifiedDomain, ConvertTo-IamImmutableId, Get-IamSyncedCloudUser, ConvertTo-IamAdAnchorMap,
     ConvertTo-IamConfigText, Test-IamOuInSyncScope, ConvertFrom-IamMsolDescription, Get-IamUpnFormatGuess,
     Get-IamBreakGlassCandidate, Get-IamLicenceFinding, Get-IamCredentialFinding, Get-IamGroupOwnerFinding,
-    Get-IamAdHygieneFinding, Get-IamBatchLimit, Assert-IamBatchSize, ConvertTo-IamBatchMoveRow, Resolve-IamUserSource
+    Get-IamAdHygieneFinding, Get-IamBatchLimit, Assert-IamBatchSize, ConvertTo-IamBatchMoveRow, ConvertTo-IamBatchLeaverRow, Resolve-IamUserSource
