@@ -18,6 +18,8 @@ Do these in order, on the machine the operators will use: a Windows admin workst
 ### 1. Before you start
 - Written approval for the first run, reports included. Reports read directory data and write it to CSV.
 - PowerShell 7 installed: `winget install --id Microsoft.PowerShell`
+- Git installed (step 2 clones the release): `winget install --id Git.Git -e`
+- Hybrid: RSAT, `Add-WindowsCapability -Online -Name Rsat.ActiveDirectory.DS-LDS.Tools~~~~0.0.1.0`, and the operator in ADSyncOperators on the Entra Connect server (every hybrid run starts a delta sync over WinRM)
 - A folder outside OneDrive and other synced folders: `C:\Tools`
 - Close every other PowerShell window, VS Code terminals included. A module in use cannot be replaced.
 
@@ -80,6 +82,7 @@ Get-ExecutionPolicy -List
 - The thumbprint above is an example: use your organisation's code-signing certificate.
 
 ### 8. Console settings (IAM console only)
+- The console has its own install checklist: console README, **Install in production**. It covers getting the release, both settings files, the shortcut and a smoke test of every page. The line below is the short version.
 - `C:\Tools\entra-iam-console > copy console.example.psd1 to console.local.psd1 > set TicketPattern` - match your ticket system's IDs
 - Numbers only (for example `12345`): `TicketPattern = '^[0-9]{3,10}$'`
 
